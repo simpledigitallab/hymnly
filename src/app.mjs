@@ -6,7 +6,7 @@ import { loadPublicCatalog } from "./public-catalog.mjs";
 
 const config = globalThis.HYMNLY_CONFIG || {};
 const cloud = new HymnlyCloud({ url: config.supabaseUrl, key: config.supabaseKey });
-const languageNames = { en: "English", ru: "Русский", sv: "Svenska" };
+const languageNames = { en: "English", ru: "Русский" };
 
 const elements = {
   searchForm: document.querySelector("#search-form"),
@@ -292,10 +292,6 @@ async function saveCurrent(asCopy = false) {
       showStatus(elements.saveStatus, "Another device saved a newer copy. Your edits are preserved here; use Sync latest to review that copy before saving again.", true);
       return;
     }
-    if (normalized.language === "sv" && /songs_language_check/i.test(error.message)) {
-      showStatus(elements.saveStatus, "Swedish songs require the Hymnly Supabase language update before they can be saved. Your song is still open.", true);
-      return;
-    }
     showStatus(elements.saveStatus, error.message, true);
   } finally {
     setBusy(false);
@@ -368,7 +364,7 @@ elements.searchForm.addEventListener("submit", async (event) => {
     if (libraryMatches.length) {
       searchController = null;
       renderResults();
-      showStatus(elements.onlineStatus, `Found ${libraryMatches.length} public-domain ${libraryMatches.length === 1 ? "song" : "songs"}.`);
+      showStatus(elements.onlineStatus, `Found ${libraryMatches.length} ${libraryMatches.length === 1 ? "song" : "songs"}.`);
       if (selectedSong === selectedAtStart && !busy) selectSong(libraryMatches[0]);
       return;
     }
@@ -383,7 +379,7 @@ elements.searchForm.addEventListener("submit", async (event) => {
     const found = searchSongs(songs, query, elements.language.value);
     renderResults();
     const message = found.length
-      ? `Found ${found.length} public-domain ${found.length === 1 ? "song" : "songs"}${result.limited ? " (first 10 candidates checked)" : ""}.`
+      ? `Found ${found.length} ${found.length === 1 ? "song" : "songs"}${result.limited ? " (first 10 online candidates checked)" : ""}.`
       : "No eligible public-domain songs found. Try another title or first line.";
     showStatus(elements.onlineStatus, libraryError ? `${message} The hymn library was unavailable: ${libraryError.message}` : message, Boolean(libraryError));
     if (found.length && selectedSong === selectedAtStart && !busy) selectSong(found[0]);

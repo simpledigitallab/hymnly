@@ -1,10 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { normalizeSong } from "../src/catalog.mjs";
-import { publicDomainSong } from "../src/online-search.mjs";
 
-const [englishPath, swedishMetadataPath, swedishLyricsPath] = process.argv.slice(2);
-if (!englishPath || !swedishMetadataPath || !swedishLyricsPath) {
-  throw new Error("Usage: node scripts/import-public-hymns.mjs hymns.json song.json lyrics.chordpro");
+const [englishPath, extrasPath] = process.argv.slice(2);
+if (!englishPath || !extrasPath) {
+  throw new Error("Usage: node scripts/import-public-hymns.mjs hymns.json verified-hymns.json");
 }
 
 const source = JSON.parse(await readFile(englishPath, "utf8"));
@@ -49,16 +48,14 @@ for (const hymn of source.hymns) {
   }
 }
 
-const metadata = JSON.parse(await readFile(swedishMetadataPath, "utf8"));
-const swedish = publicDomainSong({
-  ...metadata,
-  chordPro: await readFile(swedishLyricsPath, "utf8"),
-});
-if (!swedish || swedish.id !== "worshipcommons-1ESF6ciOLAi" || swedish.language !== "sv") {
-  throw new Error("Swedish original failed rights or identity validation.");
+const extras = JSON.parse(await readFile(extrasPath, "utf8"));
+if (!Array.isArray(extras)) throw new Error("Invalid verified hymn list.");
+for (const hymn of extras) {
+  if (!/^verified-[a-z0-9-]+$/.test(hymn.id || "") ||
+      typeof hymn.sourceUrl !== "string" || !/^https:\/\/hymnary\.org\/[^\s]*$/.test(hymn.sourceUrl)) {
+    throw new Error(`Invalid verified hymn metadata: ${hymn.id}`);
+  }
+  songs.push({ ...hymn, ...normalizeSong(hymn), owner_id: null, is_published: true });
 }
-swedish.license += " · Swedish original of How Great Thou Art";
-swedish.searchTerms = ["How Great Thou Art", "Великий Бог"];
-songs.push(swedish);
 console.error(`Imported ${songs.length} public-domain songs; excluded ${excluded} records.`);
 process.stdout.write(`${JSON.stringify({ songs })}\n`);

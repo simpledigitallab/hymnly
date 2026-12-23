@@ -1,7 +1,7 @@
 import { normalizeSong } from "./catalog.mjs";
 
 const API = "https://api.churchapps.org/commons/songs";
-const LANGUAGES = { English: "en", Russian: "ru", Swedish: "sv" };
+const LANGUAGES = { English: "en", Russian: "ru" };
 const MAX_RESULTS = 10;
 
 function documentedOldPublication(rights) {
@@ -57,7 +57,6 @@ export async function searchOnline(query, language, { fetcher = fetch, signal } 
   const params = new URLSearchParams({ q: query });
   if (language === "en") params.set("language", "English");
   if (language === "ru") params.set("language", "Russian");
-  if (language === "sv") params.set("language", "Swedish");
   const get = async (url) => {
     const response = await fetcher(url, { signal, credentials: "omit" });
     if (!response.ok) throw new Error(`WorshipCommons request failed (${response.status}).`);

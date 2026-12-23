@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -58,7 +59,7 @@ jobs:
               assert.ok((await worker.text()).includes(process.env.GITHUB_SHA), "Stale service worker");
               const data = await catalog.json();
               assert.ok(Array.isArray(data.songs) && data.songs.length >= 2000);
-              assert.ok(data.songs.some((song) => song.id === "worshipcommons-1ESF6ciOLAi" &&
+              assert.ok(data.songs.some((song) => song.id === "verified-o-mighty-god-1925" &&
                 song.searchTerms?.includes("How Great Thou Art")));
               console.log(`Verified live release and ${data.songs.length} public hymns.`);
               process.exit(0);

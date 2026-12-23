@@ -14,7 +14,7 @@ export function loadPublicCatalog(fetcher = fetch) {
         const url = new URL(song.sourceUrl);
         if (url.protocol !== "https:" || !["hymnary.org", "worshipcommons.org"].includes(url.hostname) ||
             url.username || url.password || typeof song.id !== "string" ||
-            !/^(?:hymndesk|worshipcommons)-[A-Za-z0-9_-]+$/.test(song.id) ||
+            !/^(?:hymndesk|verified)-[A-Za-z0-9_-]+$/.test(song.id) ||
             typeof song.license !== "string" ||
             (song.searchTerms !== undefined && (!Array.isArray(song.searchTerms) ||
               song.searchTerms.some((term) => typeof term !== "string")))) {

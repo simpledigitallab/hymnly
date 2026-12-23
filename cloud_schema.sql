@@ -8,7 +8,7 @@ create table if not exists public.songs (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid references auth.users (id) on delete cascade,
   title text not null check (char_length(btrim(title)) between 1 and 180),
-  language text not null constraint songs_language_check check (language in ('en', 'ru', 'sv')),
+  language text not null check (language in ('en', 'ru')),
   sections jsonb not null check (
     case
       when jsonb_typeof(sections) = 'array'
@@ -22,12 +22,6 @@ create table if not exists public.songs (
   content_hash text not null default '',
   updated_at timestamptz not null default now()
 );
-
--- Expand the original language constraint without changing existing rows.
-begin;
-alter table public.songs drop constraint if exists songs_language_check;
-alter table public.songs add constraint songs_language_check check (language in ('en', 'ru', 'sv'));
-commit;
 
 alter table public.songs add column if not exists content_hash text not null default '';
 alter table public.songs add column if not exists revision integer not null default 1;

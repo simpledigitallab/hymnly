@@ -37,7 +37,7 @@ export function normalizeSong(song) {
   const language = song.language;
   const sections = song.sections;
   if (!title || title.length > 180) throw new TypeError("Song title must be between 1 and 180 characters.");
-  if (!["en", "ru", "sv"].includes(language)) throw new TypeError("Song language must be English, Russian, or Swedish.");
+  if (!["en", "ru"].includes(language)) throw new TypeError("Song language must be English or Russian.");
   if (!Array.isArray(sections) || sections.length < 1 || sections.length > 40) {
     throw new TypeError("A song must contain between 1 and 40 lyric sections.");
   }
