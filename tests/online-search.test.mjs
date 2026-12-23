@@ -8,7 +8,7 @@ const original = {
   writer: "Example Writer",
   language: "English",
   license: "PD",
-  rights: { text: { license: "PD" } },
+  rights: { text: { license: "PD", basis: "published 1800" } },
   chordPro: "Verse 1\n[C]A test line\nAnother line\n\nChorus\n{c: Chorus}\n[G]Sing together",
 };
 
@@ -27,12 +27,14 @@ test("only imports public-domain text with separate translation rights when need
   assert.equal(publicDomainSong(original).language, "en");
   assert.equal(publicDomainSong({ ...original, license: "CC-BY" }), null);
   assert.equal(publicDomainSong({ ...original, rights: null }), null);
+  assert.equal(publicDomainSong({ ...original, rights: { text: { license: "PD", basis: "published 2000" } } }), null);
   const translation = { ...original, parentSongId: "parent", language: "Russian", title: "Песня" };
   assert.equal(publicDomainSong(translation), null);
-  assert.equal(publicDomainSong({ ...translation, rights: { text: { license: "PD" }, translation: { license: "PD" } } }), null);
-  assert.equal(publicDomainSong({ ...translation, rights: { text: { license: "PD" }, translation: { license: "PD", basis: "Example rights evidence" } } }).language, "ru");
+  assert.equal(publicDomainSong({ ...translation, rights: { ...original.rights, translation: { license: "PD" } } }), null);
+  assert.equal(publicDomainSong({ ...translation, rights: { ...original.rights, translation: { license: "PD", basis: "published 1890" } } }).language, "ru");
   assert.equal(publicDomainSong({ ...original, language: "Russian", title: "Песня" }), null);
   assert.equal(publicDomainSong({ ...original, writer: "Writer · tr. Someone" }), null);
+  assert.equal(publicDomainSong({ ...original, writer: "Writer", relationLabel: "Translated by Someone" }), null);
 });
 
 test("searches the source and fetches lyrics only for public-domain candidates", async () => {

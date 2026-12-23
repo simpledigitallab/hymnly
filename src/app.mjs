@@ -269,6 +269,7 @@ async function saveCurrent(asCopy = false) {
 
   setBusy(true);
   showStatus(elements.saveStatus, "Saving your song…");
+  const savingSource = Boolean(selectedSong.sourceUrl);
   try {
     const { song, unchanged } = await cloud.saveSong(normalized, !asCopy && selectedSong.owner_id ? selectedSong : null);
     if (!remoteSongs.some(({ id }) => id === song.id)) remoteSongs.push(song);
@@ -278,7 +279,9 @@ async function saveCurrent(asCopy = false) {
     draft = null;
     elements.saveCopy.hidden = true;
     renderSong();
-    showStatus(elements.saveStatus, unchanged ? "No changes to save." : "Saved to your private library.");
+    showStatus(elements.saveStatus, unchanged ? "No changes to save." : savingSource
+      ? "Saved to your private library. Source details are not saved with this copy."
+      : "Saved to your private library.");
   } catch (error) {
     if (error.code === "REVISION_CONFLICT") {
       elements.saveCopy.hidden = false;

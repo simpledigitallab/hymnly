@@ -4,6 +4,11 @@ const API = "https://api.churchapps.org/commons/songs";
 const LANGUAGES = { English: "en", Russian: "ru" };
 const MAX_RESULTS = 10;
 
+function documentedOldPublication(rights) {
+  const match = typeof rights?.basis === "string" && rights.basis.match(/\bpublished\s+(?:in\s+)?(\d{4})\b/i);
+  return Boolean(match && Number(match[1]) <= new Date().getUTCFullYear() - 96);
+}
+
 export function parseChordPro(input) {
   const sections = [];
   let label = "Verse 1";
@@ -29,11 +34,12 @@ export function parseChordPro(input) {
 }
 
 export function publicDomainSong(song) {
-  if (!song || song.license !== "PD" || song.rights?.text?.license !== "PD") return null;
+  if (!song || song.license !== "PD" || song.rights?.text?.license !== "PD" ||
+    !documentedOldPublication(song.rights.text)) return null;
   const translated = Boolean(song.language === "Russian" || song.parentSongId || song.parent?.id ||
-    /\btr\.|translation|перевод/i.test(`${song.writer || ""} ${song.relationLabel || ""}`));
+    /\btr\.|translat(?:ion|ed)|перевод/i.test(`${song.writer || ""} ${song.relationLabel || ""}`));
   if (translated && (song.rights?.translation?.license !== "PD" ||
-    !(song.rights.translation.basis || song.rights.translation.source))) return null;
+    !documentedOldPublication(song.rights.translation))) return null;
   const language = LANGUAGES[song.language];
   if (!language || typeof song.chordPro !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(song.id || "")) return null;
   const normalized = normalizeSong({ title: song.title, language, sections: parseChordPro(song.chordPro) });
