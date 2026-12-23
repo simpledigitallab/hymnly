@@ -28,6 +28,7 @@ const elements = {
   password: document.querySelector("#password"),
   signIn: document.querySelector("#sign-in"),
   signUp: document.querySelector("#sign-up"),
+  resendConfirmation: document.querySelector("#resend-confirmation"),
   signedInPanel: document.querySelector("#signed-in-panel"),
   signedInEmail: document.querySelector("#signed-in-email"),
   accountLabel: document.querySelector("#account-label"),
@@ -198,12 +199,15 @@ async function authenticate(createAccount) {
     updateAccount();
     elements.password.value = "";
     if (!result.access_token) {
+      elements.resendConfirmation.hidden = !createAccount;
       showStatus(elements.accountStatus, "Check your email to confirm your account, then sign in.");
       return;
     }
+    elements.resendConfirmation.hidden = true;
     showStatus(elements.accountStatus, "Signed in. Nothing was uploaded.");
     await loadCloudSongs();
   } catch (error) {
+    if (/email not confirmed/i.test(error.message)) elements.resendConfirmation.hidden = false;
     showStatus(elements.accountStatus, error.message, true);
   } finally {
     button.disabled = false;
@@ -282,6 +286,20 @@ elements.authForm.addEventListener("submit", (event) => {
 elements.signUp.addEventListener("click", () => {
   if (elements.authForm.reportValidity()) authenticate(true);
 });
+elements.resendConfirmation.addEventListener("click", async () => {
+  const email = elements.email.value.trim();
+  if (!email || !elements.email.reportValidity()) return;
+  elements.resendConfirmation.disabled = true;
+  showStatus(elements.accountStatus, "Requesting a confirmation email…");
+  try {
+    await cloud.resendSignup(email);
+    showStatus(elements.accountStatus, "If this account is awaiting confirmation, Supabase will email a new link. Check your inbox and spam folder.");
+  } catch (error) {
+    showStatus(elements.accountStatus, error.message, true);
+  } finally {
+    elements.resendConfirmation.disabled = false;
+  }
+});
 document.querySelector("#sync-latest").addEventListener("click", syncLatest);
 document.querySelector("#sign-out").addEventListener("click", async () => {
   if (isDirty() && !window.confirm("Sign out and discard your unsaved edits?")) return;
@@ -315,14 +333,26 @@ document.querySelector("#display-mode").addEventListener("click", (event) => {
   event.currentTarget.setAttribute("aria-pressed", String(active));
 });
 
-updateAccount();
-renderSong();
-if (cloud.configured) {
+async function initialize() {
+  updateAccount();
+  renderSong();
+  if (!cloud.configured) return;
+
   elements.catalogStatus.textContent = "Connecting to your catalog…";
-  loadCloudSongs().catch((error) => {
-    showStatus(elements.accountStatus, `Showing the demo catalog. Cloud search is unavailable: ${error.message}`, true);
-    elements.catalogStatus.textContent = `Cloud catalog unavailable: ${error.message}`;
-  }).then(() => {
+  try {
+    const callbackSession = await cloud.completeAuthRedirect();
+    if (callbackSession) {
+      elements.account.open = true;
+      updateAccount();
+      showStatus(elements.accountStatus, "Email confirmed. You’re signed in.");
+    }
+    await loadCloudSongs();
     if (elements.catalogStatus.textContent === "Connecting to your catalog…") elements.catalogStatus.textContent = "";
-  });
+  } catch (error) {
+    elements.account.open = true;
+    showStatus(elements.accountStatus, error.message, true);
+    elements.catalogStatus.textContent = `Cloud catalog unavailable: ${error.message}`;
+  }
 }
+
+initialize();
