@@ -30,6 +30,7 @@ test("service worker caches only the app shell and ignores private requests", as
   listeners.install({ waitUntil: (promise) => { pending = promise; } });
   await pending;
   assert.ok(cachedRequests.some((request) => request.url === "https://example.test/hymnly/src/app.mjs"));
+  assert.ok(cachedRequests.some((request) => request.url === "https://example.test/hymnly/data/public-hymns.json"));
   assert.ok(cachedRequests.every((request) => request.url.startsWith(self.registration.scope)));
 
   listeners.activate({ waitUntil: (promise) => { pending = promise; } });
@@ -40,6 +41,7 @@ test("service worker caches only the app shell and ignores private requests", as
   let intercepted = false;
   const respondWith = (promise) => { intercepted = true; pending = promise; };
   listeners.fetch({ request: { method: "GET", url: "https://project.supabase.co/rest/v1/songs" }, respondWith });
+  listeners.fetch({ request: { method: "GET", url: "https://api.churchapps.org/commons/songs?q=test" }, respondWith });
   listeners.fetch({ request: { method: "POST", url: "https://example.test/hymnly/index.html" }, respondWith });
   listeners.fetch({ request: { method: "GET", url: "https://example.test/hymnly/private-data" }, respondWith });
   assert.equal(intercepted, false);

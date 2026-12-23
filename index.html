@@ -72,6 +72,7 @@
               <option value="all">All</option>
               <option value="en">English</option>
               <option value="ru">Русский</option>
+              <option value="sv">Svenska</option>
             </select>
           </label>
           <span id="result-count" class="result-count" aria-live="polite"></span>
@@ -88,7 +89,7 @@
           </div>
           <div id="song-results" class="song-results"></div>
           <p id="empty-results" class="empty-state" hidden>No songs found. Try another title or phrase.</p>
-          <p class="catalog-note">If your library has no match, search checks WorshipCommons. Your query is sent to that service. Public-domain assessments are for the US and may differ elsewhere; Russian songs and translations without separate translation-rights evidence are excluded.</p>
+          <p class="catalog-note">Search includes a public-domain hymn library; if it has no match, your query is sent to WorshipCommons. Some editions contain selected verses; check the source for others. Public-domain assessments are for the US and may differ elsewhere. Most Russian translations are not yet available.</p>
         </aside>
 
         <article id="song-view" class="song-card" aria-live="polite" aria-labelledby="song-title">
@@ -108,6 +109,7 @@
               <div>
                 <p id="song-credit" class="song-credit"></p>
                 <a id="song-source" class="song-credit" target="_blank" rel="noopener noreferrer" hidden>View source and rights</a>
+                <p id="song-rights-note" class="song-credit" hidden>Some editions have selected verses. Verify rights in your country.</p>
                 <h2 id="song-title"></h2>
               </div>
               <span class="title-sparkle" aria-hidden="true">✳</span>

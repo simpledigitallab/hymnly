@@ -8,6 +8,18 @@ test("searches titles and lyric text in English and Russian", () => {
   assert.equal(searchSongs(demoSongs, "пути", "en").length, 0);
 });
 
+test("search ignores punctuation and honors aliases when a saved copy replaces an example", () => {
+  const swedish = {
+    id: "original", title: "O Store Gud", language: "sv",
+    searchTerms: ["How Great Thou Art"], sections: [{ type: "Verse 1", text: "An original text" }],
+  };
+  const saved = { ...swedish, id: "saved", owner_id: "user-1", is_published: false, searchTerms: undefined };
+  const combined = combineCatalog([swedish], [saved], "user-1");
+  assert.deepEqual(combined.map(({ id }) => id), ["saved"]);
+  assert.equal(searchSongs(combined, "how great thou art")[0].id, "saved");
+  assert.equal(searchSongs([{ ...swedish, title: "Holy, Holy, Holy!" }], "holy holy holy").length, 1);
+});
+
 test("normalizes whitespace but validates language, title, labels, and section limits", () => {
   const song = normalizeSong({
     title: "  A song  ",

@@ -11,6 +11,8 @@ const shellPaths = [
   "./src/catalog.mjs",
   "./src/cloud.mjs",
   "./src/online-search.mjs",
+  "./src/public-catalog.mjs",
+  "./data/public-hymns.json",
   "./src/updates.mjs",
 ];
 const shellUrls = new Set(shellPaths.map((path) => new URL(path, self.registration.scope).href));

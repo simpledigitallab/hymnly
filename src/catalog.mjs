@@ -37,7 +37,7 @@ export function normalizeSong(song) {
   const language = song.language;
   const sections = song.sections;
   if (!title || title.length > 180) throw new TypeError("Song title must be between 1 and 180 characters.");
-  if (language !== "en" && language !== "ru") throw new TypeError("Song language must be English or Russian.");
+  if (!["en", "ru", "sv"].includes(language)) throw new TypeError("Song language must be English, Russian, or Swedish.");
   if (!Array.isArray(sections) || sections.length < 1 || sections.length > 40) {
     throw new TypeError("A song must contain between 1 and 40 lyric sections.");
   }
@@ -59,19 +59,36 @@ export function songFingerprint(song) {
 }
 
 export function combineCatalog(examples, remoteSongs, userId) {
+  const searchTerms = new Map(examples.filter((song) => song.searchTerms?.length)
+    .map((song) => [songFingerprint(song), song.searchTerms]));
   const savedContent = new Set(
     remoteSongs.filter((song) => userId && song.owner_id === userId && !song.is_published)
       .map(songFingerprint),
   );
-  return [...examples.filter((song) => !savedContent.has(songFingerprint(song))), ...remoteSongs];
+  return [
+    ...(savedContent.size ? examples.filter((song) => !savedContent.has(songFingerprint(song))) : examples),
+    ...remoteSongs.map((song) => {
+      const aliases = searchTerms.get(songFingerprint(song));
+      return aliases ? { ...song, searchTerms: aliases } : song;
+    }),
+  ];
+}
+
+export function foldSearchText(text) {
+  return text.toLocaleLowerCase().normalize("NFC")
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim().replace(/\s+/g, " ");
+}
+
+export function songSearchText(song) {
+  return foldSearchText(`${song.title}\n${(song.searchTerms || []).join("\n")}\n${song.sections.map(({ text }) => text).join("\n")}`);
 }
 
 export function searchSongs(songs, query, language = "all") {
-  const needle = query.trim().toLocaleLowerCase();
+  const needle = foldSearchText(query);
   return songs.filter((song) => {
     if (language !== "all" && song.language !== language) return false;
     if (!needle) return true;
-    const searchable = `${song.title}\n${song.sections.map(({ text }) => text).join("\n")}`.toLocaleLowerCase();
+    const searchable = song.searchIndex ?? songSearchText(song);
     return searchable.includes(needle);
   });
 }

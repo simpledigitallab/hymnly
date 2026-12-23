@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir site
           cp index.html styles.css config.js manifest.webmanifest sw.js site/
-          cp -R src icons site/
+          cp -R src icons data site/
           sed -i "s/__RELEASE_VERSION__/${GITHUB_SHA}/g" site/sw.js
       - name: Upload site files
         uses: actions/upload-pages-artifact@v3
@@ -38,3 +38,35 @@ jobs:
       - name: Deploy site
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify published hymn library
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          let lastError;
+          for (let attempt = 0; attempt < 12; attempt++) {
+            try {
+              const asset = (path) => {
+                const url = new URL(path, process.env.PAGE_URL);
+                url.searchParams.set("release", `${process.env.GITHUB_SHA}-${attempt}`);
+                return fetch(url, { signal: AbortSignal.timeout(10000) });
+              };
+              const [worker, catalog] = await Promise.all([asset("sw.js"), asset("data/public-hymns.json")]);
+              assert.equal(worker.status, 200);
+              assert.equal(catalog.status, 200);
+              assert.ok((await worker.text()).includes(process.env.GITHUB_SHA), "Stale service worker");
+              const data = await catalog.json();
+              assert.ok(Array.isArray(data.songs) && data.songs.length >= 2000);
+              assert.ok(data.songs.some((song) => song.id === "worshipcommons-1ESF6ciOLAi" &&
+                song.searchTerms?.includes("How Great Thou Art")));
+              console.log(`Verified live release and ${data.songs.length} public hymns.`);
+              process.exit(0);
+            } catch (error) {
+              lastError = error;
+              console.log(`Published site not ready (attempt ${attempt + 1}): ${error.message}`);
+              await new Promise((resolve) => setTimeout(resolve, 5000));
+            }
+          }
+          throw lastError;
+          NODE
