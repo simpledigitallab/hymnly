@@ -2,6 +2,12 @@ import { normalizeSong, songFingerprint } from "./catalog.mjs";
 
 const SONG_FIELDS = "id,title,language,sections,license,is_published,owner_id,revision,updated_at";
 
+function emailRedirectQuery() {
+  if (!globalThis.location) return "";
+  const redirect = `${globalThis.location.origin}${globalThis.location.pathname}`;
+  return `?redirect_to=${encodeURIComponent(redirect)}`;
+}
+
 export class HymnlyCloud {
   constructor({ url, key, storage = globalThis.sessionStorage, fetcher = (...args) => globalThis.fetch(...args) } = {}) {
     this.url = (url || "").replace(/\/+$/, "");
@@ -9,6 +15,7 @@ export class HymnlyCloud {
     this.storage = storage;
     this.fetcher = fetcher;
     this.sessionKey = "hymnly-auth-session";
+    this.refreshPromise = null;
   }
 
   get configured() {
@@ -28,7 +35,9 @@ export class HymnlyCloud {
 
   async signIn(email, password, create = false) {
     this.#assertConfigured();
-    const path = create ? "/auth/v1/signup" : "/auth/v1/token?grant_type=password";
+    const path = create
+      ? `/auth/v1/signup${emailRedirectQuery()}`
+      : "/auth/v1/token?grant_type=password";
     const result = await this.#request(path, {
       method: "POST",
       auth: false,
@@ -40,11 +49,48 @@ export class HymnlyCloud {
     return result;
   }
 
+  async resendSignup(email) {
+    this.#assertConfigured();
+    return this.#request(`/auth/v1/resend${emailRedirectQuery()}`, {
+      method: "POST",
+      auth: false,
+      body: { type: "signup", email },
+    });
+  }
+
+  async completeAuthRedirect({ hash = globalThis.location?.hash || "", cleanUrl } = {}) {
+    const params = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+    const accessToken = params.get("access_token");
+    const errorDescription = params.get("error_description") || params.get("error");
+    if (!accessToken && !errorDescription) return null;
+
+    (cleanUrl || (() => {
+      if (globalThis.history && globalThis.location) {
+        globalThis.history.replaceState(null, "", `${globalThis.location.pathname}${globalThis.location.search}`);
+      }
+    }))();
+
+    if (errorDescription) throw new Error(errorDescription.replace(/\+/g, " "));
+    const user = await this.#request("/auth/v1/user", { method: "GET", token: accessToken });
+    if (!user?.id) throw new Error("Email confirmation succeeded, but Supabase did not return a valid user session.");
+    const expiresIn = Number(params.get("expires_in")) || 3600;
+    const session = {
+      access_token: accessToken,
+      refresh_token: params.get("refresh_token"),
+      token_type: params.get("token_type") || "bearer",
+      expires_in: expiresIn,
+      expires_at: Number(params.get("expires_at")) || Math.floor(Date.now() / 1000) + expiresIn,
+      user,
+    };
+    this.storage.setItem(this.sessionKey, JSON.stringify(session));
+    return session;
+  }
+
   async signOut() {
     const session = this.session;
     if (session) {
       try {
-        await this.#request("/auth/v1/logout", { method: "POST", token: session.access_token });
+        await this.#request("/auth/v1/logout", { method: "POST" });
       } finally {
         this.storage.removeItem(this.sessionKey);
       }
@@ -55,7 +101,6 @@ export class HymnlyCloud {
     this.#assertConfigured();
     const rows = await this.#request(`/rest/v1/songs?select=${encodeURIComponent(SONG_FIELDS)}&order=title.asc`, {
       method: "GET",
-      token: this.session?.access_token,
     });
     if (!Array.isArray(rows)) throw new Error("The cloud catalog returned an invalid response.");
     return rows.map((row) => ({ ...row, ...normalizeSong(row) }));
@@ -74,7 +119,6 @@ export class HymnlyCloud {
       const query = new URLSearchParams({ id: `eq.${existing.id}`, revision: `eq.${existing.revision}` });
       const rows = await this.#request(`/rest/v1/songs?${query}`, {
         method: "PATCH",
-        token: session.access_token,
         headers: { Prefer: "return=representation" },
         body: normalized,
       });
@@ -95,7 +139,6 @@ export class HymnlyCloud {
     try {
       const rows = await this.#request("/rest/v1/songs", {
         method: "POST",
-        token: session.access_token,
         headers: { Prefer: "return=representation" },
         body: { ...normalized, owner_id: session.user.id, license: "user-provided", is_published: false },
       });
@@ -110,7 +153,7 @@ export class HymnlyCloud {
   }
 
   async #request(path, { method, auth = true, token, headers = {}, body } = {}) {
-    const sessionToken = token || (auth ? this.session?.access_token : null);
+    const sessionToken = token || (auth ? await this.#authorizedToken() : null);
     const response = await this.fetcher(`${this.url}${path}`, {
       method,
       headers: {
@@ -128,6 +171,36 @@ export class HymnlyCloud {
       throw error;
     }
     return payload;
+  }
+
+  async #authorizedToken() {
+    const session = this.session;
+    if (!session) return null;
+    if (session.refresh_token && session.expires_at && session.expires_at <= Math.floor(Date.now() / 1000) + 60) {
+      if (!this.refreshPromise) {
+        this.refreshPromise = this.#refreshSession(session).finally(() => {
+          this.refreshPromise = null;
+        });
+      }
+      return this.refreshPromise;
+    }
+    return session.access_token;
+  }
+
+  async #refreshSession(session) {
+    const refreshed = await this.#request("/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      auth: false,
+      body: { refresh_token: session.refresh_token },
+    });
+    if (!refreshed.access_token || !refreshed.user?.id) {
+      throw new Error("Your session expired and Supabase could not refresh it. Please sign in again.");
+    }
+    if (this.session?.refresh_token !== session.refresh_token) {
+      throw new Error("Your session changed while refreshing. Please try again.");
+    }
+    this.storage.setItem(this.sessionKey, JSON.stringify(refreshed));
+    return refreshed.access_token;
   }
 
   #assertConfigured() {

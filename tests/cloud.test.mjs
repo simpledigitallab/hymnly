@@ -41,6 +41,130 @@ test("sign-in only calls the auth endpoint and does not create a cloud song", as
   assert.equal(calls.some(({ url }) => url.includes("/rest/v1/songs")), false);
 });
 
+test("signup requests return to the exact app path", async () => {
+  const calls = [];
+  const previousLocation = globalThis.location;
+  globalThis.location = { origin: "https://simpledigitallab.github.io", pathname: "/hymnly/" };
+  try {
+    const cloud = new HymnlyCloud({
+      url: "https://example.supabase.co",
+      key: "public-test-key",
+      storage: new MemoryStorage(),
+      fetcher: async (url, options) => {
+        calls.push({ url, options });
+        return response({ id: "user-1" });
+      },
+    });
+    await cloud.signIn("singer@example.test", "local-test-password", true);
+  } finally {
+    if (previousLocation === undefined) delete globalThis.location;
+    else globalThis.location = previousLocation;
+  }
+  assert.match(calls[0].url, /\/auth\/v1\/signup\?redirect_to=https%3A%2F%2Fsimpledigitallab\.github\.io%2Fhymnly%2F$/);
+});
+
+test("resend confirmation requests only an email confirmation", async () => {
+  let call;
+  const previousLocation = globalThis.location;
+  globalThis.location = { origin: "https://simpledigitallab.github.io", pathname: "/hymnly/" };
+  const cloud = new HymnlyCloud({
+    url: "https://example.supabase.co",
+    key: "public-test-key",
+    storage: new MemoryStorage(),
+    fetcher: async (url, options) => {
+      call = { url, options };
+      return response({});
+    },
+  });
+  try {
+    await cloud.resendSignup("singer@example.test");
+  } finally {
+    if (previousLocation === undefined) delete globalThis.location;
+    else globalThis.location = previousLocation;
+  }
+  assert.match(call.url, /\/auth\/v1\/resend\?redirect_to=https%3A%2F%2Fsimpledigitallab\.github\.io%2Fhymnly%2F$/);
+  assert.equal(call.options.method, "POST");
+  assert.deepEqual(JSON.parse(call.options.body), { type: "signup", email: "singer@example.test" });
+});
+
+test("email confirmation callback stores the returned session and removes the token from the URL", async () => {
+  const storage = new MemoryStorage();
+  const calls = [];
+  const cloud = new HymnlyCloud({
+    url: "https://example.supabase.co",
+    key: "public-test-key",
+    storage,
+    fetcher: async (url, options) => {
+      calls.push({ url, options });
+      return response({ id: "user-1", email: "singer@example.test" });
+    },
+  });
+  let cleaned = false;
+  const session = await cloud.completeAuthRedirect({
+    hash: "#access_token=confirmed-token&refresh_token=refresh-token&expires_in=3600&type=signup",
+    cleanUrl: () => { cleaned = true; },
+  });
+  assert.equal(session.access_token, "confirmed-token");
+  assert.equal(session.refresh_token, "refresh-token");
+  assert.equal(cloud.session.user.id, "user-1");
+  assert.equal(cleaned, true);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/auth\/v1\/user$/);
+  assert.equal(calls[0].options.headers.Authorization, "Bearer confirmed-token");
+});
+
+test("confirmation errors are surfaced and callback tokens are cleared", async () => {
+  const cloud = new HymnlyCloud({
+    url: "https://example.supabase.co",
+    key: "public-test-key",
+    storage: new MemoryStorage(),
+    fetcher: async () => { throw new Error("Should not request an error callback"); },
+  });
+  let cleaned = false;
+  await assert.rejects(
+    cloud.completeAuthRedirect({
+      hash: "#error=access_denied&error_description=Email+link+expired",
+      cleanUrl: () => { cleaned = true; },
+    }),
+    /Email link expired/,
+  );
+  assert.equal(cleaned, true);
+});
+
+test("expired sessions refresh before cloud data requests", async () => {
+  const storage = new MemoryStorage();
+  storage.setItem("hymnly-auth-session", JSON.stringify({
+    access_token: "expired-token",
+    refresh_token: "refresh-token",
+    expires_at: 1,
+    user: { id: "user-1", email: "singer@example.test" },
+  }));
+  const calls = [];
+  const cloud = new HymnlyCloud({
+    url: "https://example.supabase.co",
+    key: "public-test-key",
+    storage,
+    fetcher: async (url, options) => {
+      calls.push({ url, options });
+      if (url.includes("grant_type=refresh_token")) {
+        return response({
+          access_token: "fresh-token",
+          refresh_token: "new-refresh-token",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          user: { id: "user-1", email: "singer@example.test" },
+        });
+      }
+      return response([]);
+    },
+  });
+  await Promise.all([cloud.listSongs(), cloud.listSongs()]);
+  assert.match(calls[0].url, /grant_type=refresh_token/);
+  assert.equal(calls[1].options.headers.Authorization, "Bearer fresh-token");
+  assert.equal(calls[2].options.headers.Authorization, "Bearer fresh-token");
+  assert.equal(calls.filter(({ url }) => url.includes("grant_type=refresh_token")).length, 1);
+  assert.equal(cloud.session.refresh_token, "new-refresh-token");
+});
+
 test("saving unchanged content does not make a cloud write", async () => {
   const calls = [];
   const { cloud } = setup(async (url, options) => {
