@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { demoSongs, normalizeSong, searchSongs, songFingerprint } from "../src/catalog.mjs";
+import { combineCatalog, demoSongs, normalizeSong, searchSongs, songFingerprint } from "../src/catalog.mjs";
 
 test("searches titles and lyric text in English and Russian", () => {
   assert.equal(searchSongs(demoSongs, "steady mercy").length, 1);
@@ -24,4 +24,13 @@ test("fingerprints ignore irrelevant row metadata and preserve substantive conte
   const original = demoSongs[0];
   assert.equal(songFingerprint(original), songFingerprint({ ...original, revision: 6, owner_id: "user-1" }));
   assert.notEqual(songFingerprint(original), songFingerprint({ ...original, title: "A different title" }));
+});
+
+test("saved example replaces only the identical built-in example for its owner", () => {
+  const saved = { ...demoSongs[0], id: "saved-1", owner_id: "user-1", is_published: false };
+  const results = combineCatalog(demoSongs, [saved], "user-1");
+  assert.deepEqual(results.map(({ id }) => id), [demoSongs[1].id, "saved-1"]);
+  const modified = { ...saved, title: "My arrangement" };
+  assert.equal(combineCatalog(demoSongs, [modified], "user-1").length, 3);
+  assert.equal(combineCatalog(demoSongs, [], "user-1").length, 2);
 });

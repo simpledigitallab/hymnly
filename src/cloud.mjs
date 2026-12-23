@@ -106,6 +106,32 @@ export class HymnlyCloud {
     return rows.map((row) => ({ ...row, ...normalizeSong(row) }));
   }
 
+  async deleteSong(song) {
+    this.#assertConfigured();
+    const session = this.session;
+    if (!session) throw new Error("Sign in before deleting a song.");
+    if (!song?.id || song.owner_id !== session.user.id || song.is_published || !Number.isInteger(song.revision) || song.revision < 1) {
+      throw new Error("Only your own saved private songs can be deleted.");
+    }
+    const query = new URLSearchParams({
+      id: `eq.${song.id}`,
+      owner_id: `eq.${session.user.id}`,
+      revision: `eq.${song.revision}`,
+      is_published: "eq.false",
+    });
+    const rows = await this.#request(`/rest/v1/songs?${query}`, {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" },
+    });
+    if (!Array.isArray(rows)) throw new Error("The cloud returned an invalid response. Sync latest to check your library.");
+    if (rows.length === 0) {
+      const error = new Error("This song changed or was removed on another device. Nothing was deleted; use Sync latest to review your library.");
+      error.code = "REVISION_CONFLICT";
+      throw error;
+    }
+    return rows[0];
+  }
+
   async saveSong(song, existing = null) {
     this.#assertConfigured();
     const session = this.session;
