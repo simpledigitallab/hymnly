@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f7f8f5">
+    <meta name="description" content="A calm, ad-free place to find and share authorized worship song lyrics.">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Hymnly">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icons/hymnly.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <title>Hymnly — words for worship</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Hymnly home">
+        <span class="brand-mark" aria-hidden="true">h</span>
+        <span>hymnly</span>
+      </a>
+      <details class="account">
+        <summary class="account-toggle" aria-label="Account and sync settings">
+          <span class="account-dot" aria-hidden="true"></span>
+          <span id="account-label">Account</span>
+          <span class="chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="account-panel">
+          <p class="panel-title">Your library</p>
+          <p class="panel-copy">Sign in to save your authorized songs privately and use them on another device. Signing in never uploads a song.</p>
+          <form id="auth-form" class="auth-form">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" required>
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" minlength="6" required>
+            <div class="auth-actions">
+              <button class="button button-primary button-small" type="submit" id="sign-in">Sign in</button>
+              <button class="button button-quiet button-small" type="button" id="sign-up">Create account</button>
+            </div>
+          </form>
+          <div id="signed-in-panel" class="signed-in-panel" hidden>
+            <p id="signed-in-email" class="panel-copy"></p>
+            <div class="auth-actions">
+              <button class="button button-secondary button-small" type="button" id="sync-latest">Sync latest</button>
+              <button class="button button-quiet button-small" type="button" id="sign-out">Sign out</button>
+            </div>
+          </div>
+          <p id="account-status" class="status-text" role="status" aria-live="polite"></p>
+        </div>
+      </details>
+    </header>
+
+    <main class="page">
+      <section class="search-panel" aria-labelledby="page-title">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> A quieter way to sing together</p>
+        <h1 id="page-title">Words for worship.<br><span>Nothing in the way.</span></h1>
+        <p class="intro">Find a song by title or a line you remember. Clear lyrics, ready for everyone to see.</p>
+        <form id="search-form" class="search-form" role="search">
+          <label class="sr-only" for="song-search">Search song titles and lyrics</label>
+          <span class="search-icon" aria-hidden="true"></span>
+          <input id="song-search" type="search" placeholder="Try “Light for the Road”" autocomplete="off">
+          <button class="button button-primary search-button" type="submit">Search</button>
+        </form>
+        <div class="search-meta">
+          <label class="language-select" for="language-filter">Language
+            <select id="language-filter">
+              <option value="all">All</option>
+              <option value="en">English</option>
+              <option value="ru">Русский</option>
+            </select>
+          </label>
+          <span id="result-count" class="result-count" aria-live="polite"></span>
+          <span id="catalog-status" class="catalog-status" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section class="workspace" aria-label="Song search results and lyrics">
+        <aside class="results" aria-labelledby="results-title">
+          <div class="section-heading">
+            <h2 id="results-title">Songs</h2>
+            <span class="heading-rule" aria-hidden="true"></span>
+          </div>
+          <div id="song-results" class="song-results"></div>
+          <p id="empty-results" class="empty-state" hidden>No songs found. Try another title or phrase.</p>
+          <p class="catalog-note">Hymnly only displays lyrics your church has permission to use. No web scraping, ads, or third-party trackers.</p>
+        </aside>
+
+        <article id="song-view" class="song-card" aria-live="polite" aria-labelledby="song-title">
+          <div class="song-toolbar">
+            <span id="song-language" class="language-pill"></span>
+            <div class="toolbar-actions">
+              <button id="text-smaller" class="icon-button" type="button" aria-label="Make lyrics smaller" title="Smaller text">A−</button>
+              <button id="text-larger" class="icon-button" type="button" aria-label="Make lyrics larger" title="Larger text">A+</button>
+              <button id="display-mode" class="icon-button display-button" type="button" aria-label="Toggle presentation view" aria-pressed="false" title="Presentation view">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h14v9H3zM7 16h6M10 13.5V16"/></svg>
+                <span>Display</span>
+              </button>
+            </div>
+          </div>
+          <div class="song-content">
+            <div class="song-heading">
+              <div>
+                <p id="song-credit" class="song-credit"></p>
+                <h2 id="song-title"></h2>
+              </div>
+              <span class="title-sparkle" aria-hidden="true">✳</span>
+            </div>
+            <div id="lyrics" class="lyrics"></div>
+            <div id="editor" class="editor" hidden></div>
+            <div class="song-actions">
+              <button id="edit-song" class="button button-secondary" type="button">Edit lyrics</button>
+              <button id="save-song" class="button button-primary" type="button">Save to my library</button>
+              <button id="save-as-copy" class="button button-quiet" type="button" hidden>Save my edits as a separate copy</button>
+              <button id="cancel-edit" class="button button-quiet" type="button" hidden>Cancel</button>
+              <span id="save-status" class="save-status" role="status" aria-live="polite"></span>
+            </div>
+            <p class="persistence-note">Edits stay in this session until you save them. Unsaved changes may be lost if you reload or close this page.</p>
+          </div>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <span>Made for the shared moment.</span>
+        <span><span class="footer-dot" aria-hidden="true"></span> Always ad-free</span>
+      </footer>
+    </main>
+    <script src="./config.js"></script>
+    <script type="module" src="./src/app.mjs"></script>
+  </body>
+</html>
