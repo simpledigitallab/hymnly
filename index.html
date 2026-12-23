@@ -77,6 +77,7 @@
           <span id="result-count" class="result-count" aria-live="polite"></span>
           <span id="catalog-status" class="catalog-status" role="status" aria-live="polite"></span>
         </div>
+        <p id="online-status" class="status-text" role="status" aria-live="polite"></p>
       </section>
 
       <section class="workspace" aria-label="Song search results and lyrics">
@@ -87,7 +88,7 @@
           </div>
           <div id="song-results" class="song-results"></div>
           <p id="empty-results" class="empty-state" hidden>No songs found. Try another title or phrase.</p>
-          <p class="catalog-note">Hymnly only displays lyrics your church has permission to use. No web scraping, ads, or third-party trackers.</p>
+          <p class="catalog-note">If your library has no match, search checks WorshipCommons. Your query is sent to that service. Public-domain assessments are for the US and may differ elsewhere; Russian songs and translations without separate translation-rights evidence are excluded.</p>
         </aside>
 
         <article id="song-view" class="song-card" aria-live="polite" aria-labelledby="song-title">
@@ -106,6 +107,7 @@
             <div class="song-heading">
               <div>
                 <p id="song-credit" class="song-credit"></p>
+                <a id="song-source" class="song-credit" target="_blank" rel="noopener noreferrer" hidden>View source and rights</a>
                 <h2 id="song-title"></h2>
               </div>
               <span class="title-sparkle" aria-hidden="true">✳</span>
