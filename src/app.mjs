@@ -1,6 +1,7 @@
 import { combineCatalog, demoSongs, normalizeSong, searchSongs, songFingerprint } from "./catalog.mjs";
 import { HymnlyCloud } from "./cloud.mjs";
 import { registerUpdates } from "./updates.mjs";
+import { searchOnline } from "./online-search.mjs";
 
 const config = globalThis.HYMNLY_CONFIG || {};
 const cloud = new HymnlyCloud({ url: config.supabaseUrl, key: config.supabaseKey });
@@ -14,6 +15,8 @@ const elements = {
   empty: document.querySelector("#empty-results"),
   count: document.querySelector("#result-count"),
   catalogStatus: document.querySelector("#catalog-status"),
+  onlineStatus: document.querySelector("#online-status"),
+  source: document.querySelector("#song-source"),
   title: document.querySelector("#song-title"),
   languagePill: document.querySelector("#song-language"),
   credit: document.querySelector("#song-credit"),
@@ -39,11 +42,14 @@ const elements = {
 };
 
 let remoteSongs = [];
+let onlineSongs = [];
 let songs = [...demoSongs];
 let selectedSong = songs[0];
 let draft = null;
 let lyricSize = 15;
 let busy = false;
+let searchController = null;
+let searchGeneration = 0;
 
 function setBusy(value) {
   busy = value;
@@ -62,7 +68,7 @@ function isDirty() {
 }
 
 function rebuildCatalog() {
-  songs = combineCatalog(demoSongs, remoteSongs, cloud.session?.user.id);
+  songs = combineCatalog([...demoSongs, ...onlineSongs], remoteSongs, cloud.session?.user.id);
 }
 
 function showStatus(target, text, isError = false) {
@@ -80,6 +86,8 @@ function renderSong() {
   elements.title.textContent = song.title;
   elements.languagePill.textContent = languageNames[song.language];
   elements.credit.textContent = song.license || (song.owner_id ? "Your library" : "Original demo");
+  elements.source.hidden = !song.sourceUrl;
+  if (song.sourceUrl) elements.source.href = song.sourceUrl;
   elements.lyrics.replaceChildren();
 
   for (const section of song.sections) {
@@ -168,6 +176,8 @@ function renderResults() {
 
 function selectSong(song) {
   if (isDirty() && !window.confirm("Discard your unsaved edits and open another song?")) return;
+  if (searchController) showStatus(elements.onlineStatus, "Online search canceled.");
+  cancelOnlineSearch();
   selectedSong = song;
   draft = null;
   showStatus(elements.saveStatus, "");
@@ -259,6 +269,7 @@ async function saveCurrent(asCopy = false) {
 
   setBusy(true);
   showStatus(elements.saveStatus, "Saving your song…");
+  const savingSource = Boolean(selectedSong.sourceUrl);
   try {
     const { song, unchanged } = await cloud.saveSong(normalized, !asCopy && selectedSong.owner_id ? selectedSong : null);
     if (!remoteSongs.some(({ id }) => id === song.id)) remoteSongs.push(song);
@@ -268,7 +279,9 @@ async function saveCurrent(asCopy = false) {
     draft = null;
     elements.saveCopy.hidden = true;
     renderSong();
-    showStatus(elements.saveStatus, unchanged ? "No changes to save." : "Saved to your private library.");
+    showStatus(elements.saveStatus, unchanged ? "No changes to save." : savingSource
+      ? "Saved to your private library. Source details are not saved with this copy."
+      : "Saved to your private library.");
   } catch (error) {
     if (error.code === "REVISION_CONFLICT") {
       elements.saveCopy.hidden = false;
@@ -306,14 +319,55 @@ async function deleteCurrent() {
   }
 }
 
-elements.searchForm.addEventListener("submit", (event) => {
+function cancelOnlineSearch() {
+  searchGeneration++;
+  searchController?.abort();
+  searchController = null;
+}
+
+function resetOnlineSearch() {
+  cancelOnlineSearch();
+  onlineSongs = [];
+  rebuildCatalog();
+  showStatus(elements.onlineStatus, "");
+}
+
+elements.searchForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  cancelOnlineSearch();
   const matches = searchSongs(songs, elements.search.value, elements.language.value);
   renderResults();
-  if (matches.length) selectSong(matches[0]);
+  if (matches.length) {
+    selectSong(matches[0]);
+    return;
+  }
+  const query = elements.search.value.trim();
+  if (!query) return;
+  const generation = searchGeneration;
+  const selectedAtStart = selectedSong;
+  searchController = new AbortController();
+  showStatus(elements.onlineStatus, "Searching WorshipCommons for public-domain songs…");
+  try {
+    const result = await searchOnline(query, elements.language.value, { signal: searchController.signal });
+    if (generation !== searchGeneration) return;
+    searchController = null;
+    onlineSongs = result.songs;
+    rebuildCatalog();
+    const found = searchSongs(songs, query, elements.language.value);
+    renderResults();
+    showStatus(elements.onlineStatus, found.length
+      ? `Found ${found.length} public-domain ${found.length === 1 ? "song" : "songs"}${result.limited ? " (first 10 candidates checked)" : ""}.`
+      : "No eligible public-domain songs found. Try another title or first line.");
+    if (found.length && selectedSong === selectedAtStart && !busy) selectSong(found[0]);
+  } catch (error) {
+    if (generation !== searchGeneration) return;
+    showStatus(elements.onlineStatus, `Online search failed: ${error.message}`, true);
+  } finally {
+    if (generation === searchGeneration) searchController = null;
+  }
 });
-elements.search.addEventListener("input", renderResults);
-elements.language.addEventListener("change", renderResults);
+elements.search.addEventListener("input", () => { resetOnlineSearch(); renderResults(); });
+elements.language.addEventListener("change", () => { resetOnlineSearch(); renderResults(); });
 elements.edit.addEventListener("click", () => {
   draft = cloneSong(selectedSong);
   renderSong();
@@ -370,6 +424,7 @@ document.querySelector("#sign-out").addEventListener("click", async () => {
 });
 
 function finishSignOut() {
+  resetOnlineSearch();
   remoteSongs = [];
   songs = [...demoSongs];
   selectedSong = songs[0];

@@ -4,7 +4,9 @@ Hymnly is an ad-free, mobile-first song-lyrics reader for congregational singing
 
 ## Lyrics and permissions
 
-Hymnly deliberately does **not** scrape websites or reproduce arbitrary lyrics. Publicly viewable lyrics are not automatically free to copy. The bundled examples are original demo text. Add only public-domain material, lyrics you wrote, or material your church is licensed/otherwise authorized to use. Private user saves are not made public. This app has no advertisements, ad network, analytics, or third-party tracking.
+Hymnly does **not** scrape arbitrary websites: publicly viewable lyrics are not automatically free to copy. When a search has no local match, Hymnly sends the query and language to the public WorshipCommons API, checks its public-domain rights metadata, and shows eligible songs. Search covers titles and first lines in that catalog, not Google or the whole web. It checks up to ten matching public-domain candidates; a more specific query may find others. Hymnly requires the source to specify that the text was published early enough to be in the US public domain. WorshipCommons' determinations are best-effort and can contain errors; rights vary elsewhere. Russian entries and translations need a separate early-publication claim for the translation because some entries date the original rather than the translation; this restriction may exclude most Russian results. Verify rights before using a song, particularly outside the US.
+
+The bundled examples are original demo text. Add only public-domain material, lyrics you wrote, or material your church is licensed/otherwise authorized to use. Private user saves are not made public. This app has no advertisements, ad network, or analytics. Online searches are sent to WorshipCommons and are subject to that service's privacy practices.
 
 ## Run locally
 
@@ -36,11 +38,11 @@ Published catalog rows must be added by a trusted project owner using a secure a
 2. Under **Build and deployment → Source**, select **GitHub Actions**.
 3. The next successful `main` workflow run publishes the site at `https://simpledigitallab.github.io/hymnly/`.
 
-To install on iPhone, open the site in Safari, use **Share → Add to Home Screen**. A service worker caches only the app shell and static assets, never private Supabase responses. Search of cloud songs, sign-in, and saving require internet; the bundled examples are available offline after the shell has been cached. The app checks for updates on launch and when it returns online or to the foreground. An update reloads an already-controlled page once; if edits or a save are in progress, it instead offers a reload after saving. An iPhone Home Screen app needs internet to check for updates and may need to be reopened if it was offline. The first service-worker installation does not reload the page.
+To install on iPhone, open the site in Safari, use **Share → Add to Home Screen**. A service worker caches only the app shell and static assets, never private Supabase responses or WorshipCommons results. Online search, search of cloud songs, sign-in, and saving require internet; the bundled examples are available offline after the shell has been cached. The app checks for updates on launch and when it returns online or to the foreground. An update reloads an already-controlled page once; if edits or a save are in progress, it instead offers a reload after saving. An iPhone Home Screen app needs internet to check for updates and may need to be reopened if it was offline. The first service-worker installation does not reload the page.
 
 ## Saving model and privacy
 
-- Search reads the approved public catalog and the signed-in user's private library.
+- Search reads the approved public catalog and the signed-in user's private library first. If neither matches, submitting the search checks WorshipCommons. Search terms are sent to WorshipCommons; account credentials are not. Source links and rights information are shown for online results, but the current private-song table does not retain source metadata after saving.
 - Login, changing the search/language, opening account settings, and opening a song never upload a backup.
 - Edits remain in memory until explicitly saved; reload/closing can discard them.
 - **Sync latest** fetches cloud rows and asks before replacing an active unsaved edit.
