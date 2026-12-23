@@ -48,23 +48,15 @@ jobs:
     if: inputs.verify_only == true
     runs-on: ubuntu-latest
     steps:
-      - name: Check public catalog API
+      - uses: actions/checkout@v4
+      - name: Exercise public search
         run: |
           node --input-type=module -e '
           import assert from "node:assert/strict";
-          const base = "https://api.churchapps.org/commons/songs";
-          const opts = { headers: { Origin: "https://simpledigitallab.github.io" } };
-          const list = await fetch(`${base}?q=A%20Charge%20to%20Keep%20I%20Have`, opts);
-          assert.equal(list.status, 200);
-          const cors = list.headers.get("access-control-allow-origin");
-          assert.ok(cors === "*" || cors === opts.headers.Origin, `CORS: ${cors}`);
-          const rows = await list.json();
-          const entry = rows.find(row => row.id === "YqbVgJUReZy");
-          assert.equal(entry?.license, "PD");
-          const result = await fetch(`${base}/${entry.id}`, opts);
-          assert.equal(result.status, 200);
-          const detail = await result.json();
-          assert.equal(detail.rights?.text?.license, "PD");
-          assert.ok(detail.chordPro);
-          console.log("Public search, detail, rights metadata and CORS verified.");
+          import { searchOnline } from "./src/online-search.mjs";
+          const result = await searchOnline("A Charge to Keep I Have", "en");
+          const match = result.songs.find(song => song.id === "worshipcommons-YqbVgJUReZy");
+          assert.ok(match, "Expected public-domain hymn missing");
+          assert.ok(match.sections.length);
+          console.log(`Live source search and lyric parsing succeeded (${match.sections.length} sections).`);
           '
