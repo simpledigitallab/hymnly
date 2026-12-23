@@ -44,6 +44,7 @@ The project is static and has no service worker or offline lyric cache. To insta
 - Login, changing the search/language, opening account settings, and opening a song never upload a backup.
 - Edits remain in memory until explicitly saved; reload/closing can discard them.
 - **Sync latest** fetches cloud rows and asks before replacing an active unsaved edit.
+- **Delete saved song** permanently removes only your private cloud copy after confirmation. A newer revision cannot be deleted until you sync. Bundled examples remain available; an unchanged saved copy replaces its matching example in the song list while signed in.
 - Save requests use the last-seen row revision. Concurrent changes are not silently overwritten.
 - No version history is stored. A changed explicit save updates the current song row; unchanged content does not create a duplicate.
 - Songs are stored as ordinary Supabase data protected by RLS, not end-to-end encrypted.

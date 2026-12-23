@@ -237,3 +237,36 @@ test("a concurrent revision conflict preserves the caller's edits", async () => 
     return true;
   });
 });
+
+test("deleting a private song targets its owner and exact revision", async () => {
+  const song = { ...demoSongs[0], owner_id: "user-1", is_published: false, id: "saved-1", revision: 3 };
+  let call;
+  const { cloud } = setup(async (url, options) => {
+    call = { url: new URL(url), options };
+    return response([song]);
+  });
+  assert.deepEqual(await cloud.deleteSong(song), song);
+  assert.equal(call.options.method, "DELETE");
+  assert.equal(call.options.headers.Prefer, "return=representation");
+  assert.equal(call.url.searchParams.get("id"), "eq.saved-1");
+  assert.equal(call.url.searchParams.get("owner_id"), "eq.user-1");
+  assert.equal(call.url.searchParams.get("revision"), "eq.3");
+  assert.equal(call.url.searchParams.get("is_published"), "eq.false");
+});
+
+test("delete conflicts and failures do not report success", async () => {
+  const song = { ...demoSongs[0], owner_id: "user-1", is_published: false, id: "saved-1", revision: 3 };
+  const conflict = setup(async () => response([])).cloud;
+  await assert.rejects(conflict.deleteSong(song), (error) => error.code === "REVISION_CONFLICT");
+  const failed = setup(async () => response({ message: "Database unavailable" }, 503)).cloud;
+  await assert.rejects(failed.deleteSong(song), /Database unavailable/);
+  const invalid = setup(async () => response(null)).cloud;
+  await assert.rejects(invalid.deleteSong(song), /invalid response/);
+});
+
+test("cannot delete examples, published songs, or another user's song", async () => {
+  const { cloud } = setup(async () => { throw new Error("Unexpected request"); });
+  await assert.rejects(cloud.deleteSong(demoSongs[0]), /own saved private songs/);
+  await assert.rejects(cloud.deleteSong({ ...demoSongs[0], owner_id: "user-1" }), /own saved private songs/);
+  await assert.rejects(cloud.deleteSong({ ...demoSongs[0], owner_id: "user-2", is_published: false }), /own saved private songs/);
+});

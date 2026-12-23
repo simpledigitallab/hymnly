@@ -58,6 +58,14 @@ export function songFingerprint(song) {
   return JSON.stringify(normalized);
 }
 
+export function combineCatalog(examples, remoteSongs, userId) {
+  const savedContent = new Set(
+    remoteSongs.filter((song) => userId && song.owner_id === userId && !song.is_published)
+      .map(songFingerprint),
+  );
+  return [...examples.filter((song) => !savedContent.has(songFingerprint(song))), ...remoteSongs];
+}
+
 export function searchSongs(songs, query, language = "all") {
   const needle = query.trim().toLocaleLowerCase();
   return songs.filter((song) => {

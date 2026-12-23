@@ -1,4 +1,4 @@
-import { demoSongs, normalizeSong, searchSongs, songFingerprint } from "./catalog.mjs";
+import { combineCatalog, demoSongs, normalizeSong, searchSongs, songFingerprint } from "./catalog.mjs";
 import { HymnlyCloud } from "./cloud.mjs";
 
 const config = globalThis.HYMNLY_CONFIG || {};
@@ -20,6 +20,7 @@ const elements = {
   editor: document.querySelector("#editor"),
   edit: document.querySelector("#edit-song"),
   save: document.querySelector("#save-song"),
+  deleteSong: document.querySelector("#delete-song"),
   saveCopy: document.querySelector("#save-as-copy"),
   cancel: document.querySelector("#cancel-edit"),
   saveStatus: document.querySelector("#save-status"),
@@ -36,13 +37,31 @@ const elements = {
   account: document.querySelector(".account"),
 };
 
+let remoteSongs = [];
 let songs = [...demoSongs];
 let selectedSong = songs[0];
 let draft = null;
 let lyricSize = 15;
+let busy = false;
+
+function setBusy(value) {
+  busy = value;
+  document.querySelector(".workspace").inert = value;
+  document.querySelector(".search-panel").inert = value;
+  elements.account.inert = value;
+}
 
 function isDirty() {
-  return Boolean(draft && selectedSong && songFingerprint(draft) !== songFingerprint(selectedSong));
+  if (!draft || !selectedSong) return false;
+  try {
+    return songFingerprint(draft) !== songFingerprint(selectedSong);
+  } catch {
+    return true;
+  }
+}
+
+function rebuildCatalog() {
+  songs = combineCatalog(demoSongs, remoteSongs, cloud.session?.user.id);
 }
 
 function showStatus(target, text, isError = false) {
@@ -77,6 +96,7 @@ function renderSong() {
   elements.editor.hidden = !draft;
   elements.edit.hidden = Boolean(draft);
   elements.cancel.hidden = !draft;
+  elements.deleteSong.hidden = Boolean(draft) || !cloud.session || selectedSong.owner_id !== cloud.session.user.id || selectedSong.is_published;
   elements.save.textContent = draft ? (selectedSong.owner_id ? "Save changes" : "Save to my library") : (selectedSong.owner_id ? "Saved to my library" : "Save to my library");
   elements.save.disabled = Boolean(draft && !isDirty());
   elements.saveCopy.hidden = true;
@@ -162,21 +182,25 @@ function updateAccount() {
 }
 
 async function loadCloudSongs({ replaceCurrent = false } = {}) {
-  const remoteSongs = await cloud.listSongs();
-  const localById = new Map(songs.map((song) => [song.id, song]));
-  for (const song of remoteSongs) localById.set(song.id, song);
-  songs = [...localById.values()];
+  const fetchedSongs = await cloud.listSongs();
+  remoteSongs = fetchedSongs;
+  rebuildCatalog();
   if (replaceCurrent && selectedSong) {
-    selectedSong = songs.find(({ id }) => id === selectedSong.id) || selectedSong;
+    selectedSong = songs.find(({ id }) => id === selectedSong.id)
+      || songs.find((song) => songFingerprint(song) === songFingerprint(selectedSong))
+      || songs[0];
     draft = null;
+  } else if (!draft && selectedSong && !songs.some(({ id }) => id === selectedSong.id)) {
+    selectedSong = songs.find((song) => songFingerprint(song) === songFingerprint(selectedSong)) || songs[0];
   }
   renderSong();
-  return remoteSongs;
+  return fetchedSongs;
 }
 
 async function syncLatest() {
-  if (!cloud.session) return;
+  if (busy || !cloud.session) return;
   if (isDirty() && !window.confirm("Syncing replaces your unsaved edits with the latest saved copy. Continue? Your current edits will be discarded only if you choose OK.")) return;
+  setBusy(true);
   showStatus(elements.accountStatus, "Syncing your saved songs…");
   elements.catalogStatus.textContent = "";
   try {
@@ -185,6 +209,8 @@ async function syncLatest() {
   } catch (error) {
     showStatus(elements.accountStatus, error.message, true);
     elements.catalogStatus.textContent = `Could not sync your library: ${error.message}`;
+  } finally {
+    setBusy(false);
   }
 }
 
@@ -215,6 +241,7 @@ async function authenticate(createAccount) {
 }
 
 async function saveCurrent(asCopy = false) {
+  if (busy) return;
   if (!cloud.session) {
     elements.account.open = true;
     showStatus(elements.accountStatus, "Sign in to save songs to your private library.");
@@ -229,25 +256,52 @@ async function saveCurrent(asCopy = false) {
     return;
   }
 
-  elements.save.disabled = true;
+  setBusy(true);
   showStatus(elements.saveStatus, "Saving your song…");
   try {
     const { song, unchanged } = await cloud.saveSong(normalized, !asCopy && selectedSong.owner_id ? selectedSong : null);
-    if (!songs.some(({ id }) => id === song.id)) songs.push(song);
-    else songs = songs.map((entry) => entry.id === song.id ? song : entry);
+    if (!remoteSongs.some(({ id }) => id === song.id)) remoteSongs.push(song);
+    else remoteSongs = remoteSongs.map((entry) => entry.id === song.id ? song : entry);
+    rebuildCatalog();
     selectedSong = song;
     draft = null;
     elements.saveCopy.hidden = true;
     renderSong();
     showStatus(elements.saveStatus, unchanged ? "No changes to save." : "Saved to your private library.");
   } catch (error) {
-    elements.save.disabled = false;
     if (error.code === "REVISION_CONFLICT") {
       elements.saveCopy.hidden = false;
       showStatus(elements.saveStatus, "Another device saved a newer copy. Your edits are preserved here; use Sync latest to review that copy before saving again.", true);
       return;
     }
     showStatus(elements.saveStatus, error.message, true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function deleteCurrent() {
+  const song = selectedSong;
+  if (busy || !song || draft || !cloud.session || song.owner_id !== cloud.session.user.id || song.is_published) return;
+  if (!window.confirm(`Permanently delete "${song.title}" from your private cloud library? This cannot be undone.`)) return;
+  setBusy(true);
+  showStatus(elements.saveStatus, "Deleting your saved song…");
+  try {
+    await cloud.deleteSong(song);
+    remoteSongs = remoteSongs.filter(({ id }) => id !== song.id);
+    rebuildCatalog();
+    if (selectedSong.id === song.id) {
+      selectedSong = songs.find((entry) => songFingerprint(entry) === songFingerprint(song)) || songs[0];
+      draft = null;
+      renderSong();
+      showStatus(elements.saveStatus, "Deleted from your private library. Built-in examples remain available.");
+    } else {
+      renderResults();
+    }
+  } catch (error) {
+    showStatus(elements.saveStatus, error.message, true);
+  } finally {
+    setBusy(false);
   }
 }
 
@@ -269,7 +323,8 @@ elements.cancel.addEventListener("click", () => {
   draft = null;
   renderSong();
 });
-elements.save.addEventListener("click", saveCurrent);
+elements.save.addEventListener("click", () => saveCurrent());
+elements.deleteSong.addEventListener("click", deleteCurrent);
 elements.saveCopy.addEventListener("click", () => {
   if (window.confirm("Save these lyrics as a separate private song? The newer saved copy will remain unchanged.")) {
     saveCurrent(true);
@@ -314,6 +369,7 @@ document.querySelector("#sign-out").addEventListener("click", async () => {
 });
 
 function finishSignOut() {
+  remoteSongs = [];
   songs = [...demoSongs];
   selectedSong = songs[0];
   draft = null;
