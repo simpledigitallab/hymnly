@@ -25,10 +25,16 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Prepare versioned site
+        run: |
+          mkdir site
+          cp index.html styles.css config.js manifest.webmanifest sw.js site/
+          cp -R src icons site/
+          sed -i "s/__RELEASE_VERSION__/${GITHUB_SHA}/g" site/sw.js
       - name: Upload site files
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
       - name: Deploy site
         id: deployment
         uses: actions/deploy-pages@v4

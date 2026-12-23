@@ -1,5 +1,6 @@
 import { combineCatalog, demoSongs, normalizeSong, searchSongs, songFingerprint } from "./catalog.mjs";
 import { HymnlyCloud } from "./cloud.mjs";
+import { registerUpdates } from "./updates.mjs";
 
 const config = globalThis.HYMNLY_CONFIG || {};
 const cloud = new HymnlyCloud({ url: config.supabaseUrl, key: config.supabaseKey });
@@ -412,3 +413,27 @@ async function initialize() {
 }
 
 initialize();
+const updateNotice = document.querySelector("#update-notice");
+const updateMessage = document.querySelector("#update-message");
+const reloadUpdate = document.querySelector("#reload-update");
+let updateDeferred = false;
+reloadUpdate.addEventListener("click", () => {
+  if (busy) return;
+  if (isDirty() && !window.confirm("Reloading will discard your unsaved edits. Continue?")) return;
+  window.location.reload();
+});
+registerUpdates({
+  serviceWorker: navigator.serviceWorker,
+  page: window,
+  document,
+  isOnline: () => navigator.onLine,
+  hasUnsavedWork: () => busy || isDirty(),
+  showMessage: (message, canReload) => {
+    if (updateDeferred && !canReload) return;
+    updateDeferred ||= canReload;
+    updateMessage.textContent = message;
+    updateNotice.hidden = false;
+    reloadUpdate.hidden = !canReload;
+  },
+  reload: () => window.location.reload(),
+});

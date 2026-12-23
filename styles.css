@@ -101,6 +101,18 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   background: white;
   box-shadow: 0 16px 42px rgba(27, 46, 43, .14);
 }
+.update-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 18px;
+  background: #eaf3eb;
+  color: #315a46;
+  font-size: 12px;
+  line-height: 1.5;
+}
 .panel-title { margin: 0 0 5px; font-size: 14px; font-weight: 700; }
 .panel-copy { margin: 0 0 15px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .auth-form { display: grid; gap: 8px; }
