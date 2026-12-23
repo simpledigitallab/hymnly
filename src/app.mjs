@@ -288,7 +288,7 @@ elements.signUp.addEventListener("click", () => {
 });
 elements.resendConfirmation.addEventListener("click", async () => {
   const email = elements.email.value.trim();
-  if (!email || !elements.email.reportValidity()) return;
+  if (!elements.email.reportValidity()) return;
   elements.resendConfirmation.disabled = true;
   showStatus(elements.accountStatus, "Requesting a confirmation email…");
   try {

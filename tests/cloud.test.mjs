@@ -65,6 +65,8 @@ test("signup requests return to the exact app path", async () => {
 
 test("resend confirmation requests only an email confirmation", async () => {
   let call;
+  const previousLocation = globalThis.location;
+  globalThis.location = { origin: "https://simpledigitallab.github.io", pathname: "/hymnly/" };
   const cloud = new HymnlyCloud({
     url: "https://example.supabase.co",
     key: "public-test-key",
@@ -74,8 +76,13 @@ test("resend confirmation requests only an email confirmation", async () => {
       return response({});
     },
   });
-  await cloud.resendSignup("singer@example.test");
-  assert.match(call.url, /\/auth\/v1\/resend$/);
+  try {
+    await cloud.resendSignup("singer@example.test");
+  } finally {
+    if (previousLocation === undefined) delete globalThis.location;
+    else globalThis.location = previousLocation;
+  }
+  assert.match(call.url, /\/auth\/v1\/resend\?redirect_to=https%3A%2F%2Fsimpledigitallab\.github\.io%2Fhymnly%2F$/);
   assert.equal(call.options.method, "POST");
   assert.deepEqual(JSON.parse(call.options.body), { type: "signup", email: "singer@example.test" });
 });
@@ -150,9 +157,11 @@ test("expired sessions refresh before cloud data requests", async () => {
       return response([]);
     },
   });
-  await cloud.listSongs();
+  await Promise.all([cloud.listSongs(), cloud.listSongs()]);
   assert.match(calls[0].url, /grant_type=refresh_token/);
   assert.equal(calls[1].options.headers.Authorization, "Bearer fresh-token");
+  assert.equal(calls[2].options.headers.Authorization, "Bearer fresh-token");
+  assert.equal(calls.filter(({ url }) => url.includes("grant_type=refresh_token")).length, 1);
   assert.equal(cloud.session.refresh_token, "new-refresh-token");
 });
 

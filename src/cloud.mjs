@@ -2,6 +2,12 @@ import { normalizeSong, songFingerprint } from "./catalog.mjs";
 
 const SONG_FIELDS = "id,title,language,sections,license,is_published,owner_id,revision,updated_at";
 
+function emailRedirectQuery() {
+  if (!globalThis.location) return "";
+  const redirect = `${globalThis.location.origin}${globalThis.location.pathname}`;
+  return `?redirect_to=${encodeURIComponent(redirect)}`;
+}
+
 export class HymnlyCloud {
   constructor({ url, key, storage = globalThis.sessionStorage, fetcher = (...args) => globalThis.fetch(...args) } = {}) {
     this.url = (url || "").replace(/\/+$/, "");
@@ -9,6 +15,7 @@ export class HymnlyCloud {
     this.storage = storage;
     this.fetcher = fetcher;
     this.sessionKey = "hymnly-auth-session";
+    this.refreshPromise = null;
   }
 
   get configured() {
@@ -28,11 +35,8 @@ export class HymnlyCloud {
 
   async signIn(email, password, create = false) {
     this.#assertConfigured();
-    const redirectTo = create && globalThis.location
-      ? `${globalThis.location.origin}${globalThis.location.pathname}`
-      : null;
     const path = create
-      ? `/auth/v1/signup${redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : ""}`
+      ? `/auth/v1/signup${emailRedirectQuery()}`
       : "/auth/v1/token?grant_type=password";
     const result = await this.#request(path, {
       method: "POST",
@@ -47,7 +51,7 @@ export class HymnlyCloud {
 
   async resendSignup(email) {
     this.#assertConfigured();
-    return this.#request("/auth/v1/resend", {
+    return this.#request(`/auth/v1/resend${emailRedirectQuery()}`, {
       method: "POST",
       auth: false,
       body: { type: "signup", email },
@@ -67,8 +71,6 @@ export class HymnlyCloud {
     }))();
 
     if (errorDescription) throw new Error(errorDescription.replace(/\+/g, " "));
-    if (!accessToken) throw new Error("The confirmation link did not include a sign-in token. Request a new confirmation email.");
-
     const user = await this.#request("/auth/v1/user", { method: "GET", token: accessToken });
     if (!user?.id) throw new Error("Email confirmation succeeded, but Supabase did not return a valid user session.");
     const expiresIn = Number(params.get("expires_in")) || 3600;
@@ -175,18 +177,30 @@ export class HymnlyCloud {
     const session = this.session;
     if (!session) return null;
     if (session.refresh_token && session.expires_at && session.expires_at <= Math.floor(Date.now() / 1000) + 60) {
-      const refreshed = await this.#request("/auth/v1/token?grant_type=refresh_token", {
-        method: "POST",
-        auth: false,
-        body: { refresh_token: session.refresh_token },
-      });
-      if (!refreshed.access_token || !refreshed.user?.id) {
-        throw new Error("Your session expired and Supabase could not refresh it. Please sign in again.");
+      if (!this.refreshPromise) {
+        this.refreshPromise = this.#refreshSession(session).finally(() => {
+          this.refreshPromise = null;
+        });
       }
-      this.storage.setItem(this.sessionKey, JSON.stringify(refreshed));
-      return refreshed.access_token;
+      return this.refreshPromise;
     }
     return session.access_token;
+  }
+
+  async #refreshSession(session) {
+    const refreshed = await this.#request("/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      auth: false,
+      body: { refresh_token: session.refresh_token },
+    });
+    if (!refreshed.access_token || !refreshed.user?.id) {
+      throw new Error("Your session expired and Supabase could not refresh it. Please sign in again.");
+    }
+    if (this.session?.refresh_token !== session.refresh_token) {
+      throw new Error("Your session changed while refreshing. Please try again.");
+    }
+    this.storage.setItem(this.sessionKey, JSON.stringify(refreshed));
+    return refreshed.access_token;
   }
 
   #assertConfigured() {
