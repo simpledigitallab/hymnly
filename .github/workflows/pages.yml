@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      verify_only:
-        description: Check source connectivity without deploying
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -21,7 +16,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && inputs.verify_only != true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -44,19 +38,3 @@ jobs:
       - name: Deploy site
         id: deployment
         uses: actions/deploy-pages@v4
-  verify-source:
-    if: inputs.verify_only == true
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Exercise public search
-        run: |
-          node --input-type=module -e '
-          import assert from "node:assert/strict";
-          import { searchOnline } from "./src/online-search.mjs";
-          const result = await searchOnline("A Charge to Keep I Have", "en");
-          const match = result.songs.find(song => song.id === "worshipcommons-YqbVgJUReZy");
-          assert.ok(match, "Expected public-domain hymn missing");
-          assert.ok(match.sections.length);
-          console.log(`Live source search and lyric parsing succeeded (${match.sections.length} sections).`);
-          '
