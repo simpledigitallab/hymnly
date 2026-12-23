@@ -323,7 +323,6 @@ body.presentation .song-actions, body.presentation .persistence-note { border-co
   .results .section-heading { margin-bottom: 8px; }
   .song-results { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
   .result-item { min-width: 160px; max-width: 210px; padding: 9px; }
-  .catalog-note { display: none; }
   .song-card { min-height: 360px; }
   .song-toolbar { min-height: 48px; padding: 6px 12px; }
   .song-content { padding: 21px 18px 20px; }

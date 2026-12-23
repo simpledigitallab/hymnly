@@ -2,6 +2,7 @@ import { combineCatalog, demoSongs, normalizeSong, searchSongs, songFingerprint 
 import { HymnlyCloud } from "./cloud.mjs";
 import { registerUpdates } from "./updates.mjs";
 import { searchOnline } from "./online-search.mjs";
+import { loadPublicCatalog } from "./public-catalog.mjs";
 
 const config = globalThis.HYMNLY_CONFIG || {};
 const cloud = new HymnlyCloud({ url: config.supabaseUrl, key: config.supabaseKey });
@@ -17,6 +18,7 @@ const elements = {
   catalogStatus: document.querySelector("#catalog-status"),
   onlineStatus: document.querySelector("#online-status"),
   source: document.querySelector("#song-source"),
+  rightsNote: document.querySelector("#song-rights-note"),
   title: document.querySelector("#song-title"),
   languagePill: document.querySelector("#song-language"),
   credit: document.querySelector("#song-credit"),
@@ -42,6 +44,7 @@ const elements = {
 };
 
 let remoteSongs = [];
+let publicSongs = [];
 let onlineSongs = [];
 let songs = [...demoSongs];
 let selectedSong = songs[0];
@@ -68,7 +71,7 @@ function isDirty() {
 }
 
 function rebuildCatalog() {
-  songs = combineCatalog([...demoSongs, ...onlineSongs], remoteSongs, cloud.session?.user.id);
+  songs = combineCatalog([...demoSongs, ...publicSongs, ...onlineSongs], remoteSongs, cloud.session?.user.id);
 }
 
 function showStatus(target, text, isError = false) {
@@ -87,6 +90,7 @@ function renderSong() {
   elements.languagePill.textContent = languageNames[song.language];
   elements.credit.textContent = song.license || (song.owner_id ? "Your library" : "Original demo");
   elements.source.hidden = !song.sourceUrl;
+  elements.rightsNote.hidden = !song.sourceUrl;
   if (song.sourceUrl) elements.source.href = song.sourceUrl;
   elements.lyrics.replaceChildren();
 
@@ -151,9 +155,9 @@ function renderResults() {
   const matches = searchSongs(songs, elements.search.value, elements.language.value);
   elements.results.replaceChildren();
   elements.empty.hidden = matches.length > 0;
-  elements.count.textContent = `${matches.length} ${matches.length === 1 ? "song" : "songs"}`;
+  elements.count.textContent = `${matches.length} ${matches.length === 1 ? "song" : "songs"}${matches.length > 40 ? " (showing first 40)" : ""}`;
 
-  for (const song of matches) {
+  for (const song of matches.slice(0, 40)) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "result-item";
@@ -346,8 +350,27 @@ elements.searchForm.addEventListener("submit", async (event) => {
   const generation = searchGeneration;
   const selectedAtStart = selectedSong;
   searchController = new AbortController();
-  showStatus(elements.onlineStatus, "Searching WorshipCommons for public-domain songs…");
+  showStatus(elements.onlineStatus, "Searching the public-domain hymn library…");
+  let libraryError;
   try {
+    try {
+      publicSongs = await loadPublicCatalog();
+    } catch (error) {
+      libraryError = error;
+    }
+    if (generation !== searchGeneration) return;
+    rebuildCatalog();
+    const libraryMatches = searchSongs(songs, query, elements.language.value);
+    if (libraryMatches.length) {
+      searchController = null;
+      renderResults();
+      showStatus(elements.onlineStatus, `Found ${libraryMatches.length} ${libraryMatches.length === 1 ? "song" : "songs"}.`);
+      if (selectedSong === selectedAtStart && !busy) selectSong(libraryMatches[0]);
+      return;
+    }
+    showStatus(elements.onlineStatus, libraryError
+      ? `Hymn library unavailable: ${libraryError.message} Searching WorshipCommons…`
+      : "Searching WorshipCommons online; your query is sent to that service…");
     const result = await searchOnline(query, elements.language.value, { signal: searchController.signal });
     if (generation !== searchGeneration) return;
     searchController = null;
@@ -355,13 +378,14 @@ elements.searchForm.addEventListener("submit", async (event) => {
     rebuildCatalog();
     const found = searchSongs(songs, query, elements.language.value);
     renderResults();
-    showStatus(elements.onlineStatus, found.length
-      ? `Found ${found.length} public-domain ${found.length === 1 ? "song" : "songs"}${result.limited ? " (first 10 candidates checked)" : ""}.`
-      : "No eligible public-domain songs found. Try another title or first line.");
+    const message = found.length
+      ? `Found ${found.length} ${found.length === 1 ? "song" : "songs"}${result.limited ? " (first 10 online candidates checked)" : ""}.`
+      : "No eligible public-domain songs found. Try another title or first line.";
+    showStatus(elements.onlineStatus, libraryError ? `${message} The hymn library was unavailable: ${libraryError.message}` : message, Boolean(libraryError));
     if (found.length && selectedSong === selectedAtStart && !busy) selectSong(found[0]);
   } catch (error) {
     if (generation !== searchGeneration) return;
-    showStatus(elements.onlineStatus, `Online search failed: ${error.message}`, true);
+    showStatus(elements.onlineStatus, `${libraryError ? `Hymn library unavailable: ${libraryError.message} ` : ""}Online search failed: ${error.message}`, true);
   } finally {
     if (generation === searchGeneration) searchController = null;
   }
