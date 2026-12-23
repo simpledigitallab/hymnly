@@ -4,6 +4,16 @@ const API = "https://api.churchapps.org/commons/songs";
 const LANGUAGES = { English: "en", Russian: "ru" };
 const MAX_RESULTS = 10;
 
+export function webSearchUrls(query) {
+  const text = query.trim();
+  if (!text) return null;
+  const google = new URL("https://www.google.com/search");
+  google.searchParams.set("q", `${text} ${/\p{Script=Cyrillic}/u.test(text) ? "текст песни" : "lyrics"}`);
+  const holyChords = new URL("https://www.google.com/search");
+  holyChords.searchParams.set("q", `site:holychords.pro ${text}`);
+  return { google: google.href, holyChords: holyChords.href };
+}
+
 function documentedOldPublication(rights) {
   const match = typeof rights?.basis === "string" && rights.basis.match(/\bpublished\s+(?:in\s+)?(\d{4})\b/i);
   return Boolean(match && Number(match[1]) <= new Date().getUTCFullYear() - 96);

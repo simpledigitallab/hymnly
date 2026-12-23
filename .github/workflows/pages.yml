@@ -53,10 +53,12 @@ jobs:
                 url.searchParams.set("release", `${process.env.GITHUB_SHA}-${attempt}`);
                 return fetch(url, { signal: AbortSignal.timeout(10000) });
               };
-              const [worker, catalog] = await Promise.all([asset("sw.js"), asset("data/public-hymns.json")]);
+              const [worker, catalog, page] = await Promise.all([asset("sw.js"), asset("data/public-hymns.json"), asset("index.html")]);
               assert.equal(worker.status, 200);
               assert.equal(catalog.status, 200);
+              assert.equal(page.status, 200);
               assert.ok((await worker.text()).includes(process.env.GITHUB_SHA), "Stale service worker");
+              assert.ok((await page.text()).includes('id="holychords-search"'), "Missing web discovery");
               const data = await catalog.json();
               assert.ok(Array.isArray(data.songs) && data.songs.length >= 2000);
               assert.ok(data.songs.some((song) => song.id === "verified-o-mighty-god-1925" &&

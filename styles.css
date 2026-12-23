@@ -217,6 +217,11 @@ h1 span { color: #638272; }
 .result-count { color: #87918a; font-size: 11px; }
 .catalog-status { max-width: 380px; color: #9a6a37; font-size: 10px; text-align: right; }
 .catalog-status:empty { display: none; }
+.web-search { max-width: 680px; margin-top: 8px; }
+.web-search[hidden] { display: none; }
+.web-search-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.web-search-actions a { text-decoration: none; }
+.web-search p { margin: 6px 0 0; color: #53645c; font-size: 11px; line-height: 1.4; }
 
 .workspace { display: grid; grid-template-columns: minmax(210px, 270px) minmax(0, 1fr); align-items: start; gap: 22px; }
 .results, .song-card { border: 1px solid #e8ebe6; border-radius: 14px; background: white; box-shadow: 0 8px 26px rgba(27, 48, 41, .035); }
