@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseChordPro, publicDomainSong, searchOnline } from "../src/online-search.mjs";
+import { parseChordPro, publicDomainSong, searchOnline, webSearchUrls } from "../src/online-search.mjs";
 
 const original = {
   id: "original-1",
@@ -15,6 +15,25 @@ const original = {
 function response(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload };
 }
+
+test("builds safe Google and HolyChords discovery links for English and Russian", () => {
+  assert.equal(webSearchUrls("  "), null);
+  for (const [query, expected] of [
+    ["  Amazing Grace & hope  ", "Amazing Grace & hope lyrics"],
+    ["Великий Бог", "Великий Бог текст песни"],
+  ]) {
+    const links = webSearchUrls(query);
+    const google = new URL(links.google);
+    const holyChords = new URL(links.holyChords);
+    assert.equal(google.origin, "https://www.google.com");
+    assert.equal(google.searchParams.get("q"), expected);
+    assert.equal(holyChords.searchParams.get("q"), `site:holychords.pro ${query.trim()}`);
+    assert.deepEqual([...holyChords.searchParams.keys()], ["q"]);
+  }
+  const link = new URL(webSearchUrls("x&source=attacker#fragment").holyChords);
+  assert.equal(link.searchParams.get("q"), "site:holychords.pro x&source=attacker#fragment");
+  assert.equal(link.hash, "");
+});
 
 test("separates labeled sections and removes ChordPro chords and directives", () => {
   assert.deepEqual(parseChordPro(original.chordPro), [

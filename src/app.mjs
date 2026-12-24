@@ -1,7 +1,7 @@
 import { combineCatalog, demoSongs, normalizeSong, searchSongs, songFingerprint } from "./catalog.mjs";
 import { HymnlyCloud } from "./cloud.mjs";
 import { registerUpdates } from "./updates.mjs";
-import { searchOnline } from "./online-search.mjs";
+import { searchOnline, webSearchUrls } from "./online-search.mjs";
 import { loadPublicCatalog } from "./public-catalog.mjs";
 
 const config = globalThis.HYMNLY_CONFIG || {};
@@ -17,6 +17,9 @@ const elements = {
   count: document.querySelector("#result-count"),
   catalogStatus: document.querySelector("#catalog-status"),
   onlineStatus: document.querySelector("#online-status"),
+  webSearch: document.querySelector("#web-search"),
+  googleSearch: document.querySelector("#google-search"),
+  holyChordsSearch: document.querySelector("#holychords-search"),
   source: document.querySelector("#song-source"),
   rightsNote: document.querySelector("#song-rights-note"),
   title: document.querySelector("#song-title"),
@@ -175,6 +178,18 @@ function renderResults() {
     button.append(title, detail);
     button.addEventListener("click", () => selectSong(song));
     elements.results.append(button);
+  }
+}
+
+function renderWebSearch() {
+  const urls = webSearchUrls(elements.search.value);
+  elements.webSearch.hidden = !urls;
+  if (urls) {
+    elements.googleSearch.href = urls.google;
+    elements.holyChordsSearch.href = urls.holyChords;
+  } else {
+    elements.googleSearch.removeAttribute("href");
+    elements.holyChordsSearch.removeAttribute("href");
   }
 }
 
@@ -338,6 +353,7 @@ function resetOnlineSearch() {
 
 elements.searchForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  renderWebSearch();
   cancelOnlineSearch();
   const matches = searchSongs(songs, elements.search.value, elements.language.value);
   renderResults();
@@ -390,7 +406,7 @@ elements.searchForm.addEventListener("submit", async (event) => {
     if (generation === searchGeneration) searchController = null;
   }
 });
-elements.search.addEventListener("input", () => { resetOnlineSearch(); renderResults(); });
+elements.search.addEventListener("input", () => { resetOnlineSearch(); renderResults(); renderWebSearch(); });
 elements.language.addEventListener("change", () => { resetOnlineSearch(); renderResults(); });
 elements.edit.addEventListener("click", () => {
   draft = cloneSong(selectedSong);
@@ -472,6 +488,7 @@ document.querySelector("#display-mode").addEventListener("click", (event) => {
 async function initialize() {
   updateAccount();
   renderSong();
+  renderWebSearch();
   if (!cloud.configured) return;
 
   elements.catalogStatus.textContent = "Connecting to your catalog…";
