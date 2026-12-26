@@ -1,7 +1,9 @@
 import { combineCatalog, demoSongs, normalizeSong, searchSongs, songFingerprint } from "./catalog.mjs";
 import { HymnlyCloud } from "./cloud.mjs";
 import { registerUpdates } from "./updates.mjs";
-import { searchOnline, webSearchUrls } from "./online-search.mjs";
+import { webSearchUrls } from "./online-search.mjs";
+import { searchAuthorizedSources } from "./sources/index.mjs";
+import { addToCollection, cacheSongOffline, loadPersonalLibrary, recordRecent, removeOfflineSong, savePersonalLibrary, toggleFavorite } from "./personal-library.mjs";
 import { loadPublicCatalog } from "./public-catalog.mjs";
 
 const config = globalThis.HYMNLY_CONFIG || {};
@@ -20,6 +22,14 @@ const elements = {
   webSearch: document.querySelector("#web-search"),
   googleSearch: document.querySelector("#google-search"),
   holyChordsSearch: document.querySelector("#holychords-search"),
+  bingSearch: document.querySelector("#bing-search"),
+  hymnarySearch: document.querySelector("#hymnary-search"),
+  libraryFilter: document.querySelector("#library-filter"),
+  collectionFilter: document.querySelector("#collection-filter"),
+  newCollection: document.querySelector("#new-collection"),
+  favorite: document.querySelector("#favorite-song"),
+  offline: document.querySelector("#offline-song"),
+  addToCollection: document.querySelector("#add-to-collection"),
   source: document.querySelector("#song-source"),
   rightsNote: document.querySelector("#song-rights-note"),
   title: document.querySelector("#song-title"),
@@ -36,6 +46,7 @@ const elements = {
   authForm: document.querySelector("#auth-form"),
   email: document.querySelector("#email"),
   password: document.querySelector("#password"),
+  remember: document.querySelector("#remember-device"),
   signIn: document.querySelector("#sign-in"),
   signUp: document.querySelector("#sign-up"),
   resendConfirmation: document.querySelector("#resend-confirmation"),
@@ -56,6 +67,7 @@ let lyricSize = 15;
 let busy = false;
 let searchController = null;
 let searchGeneration = 0;
+let personalLibrary = loadPersonalLibrary();
 
 function setBusy(value) {
   busy = value;
@@ -74,7 +86,9 @@ function isDirty() {
 }
 
 function rebuildCatalog() {
-  songs = combineCatalog([...demoSongs, ...publicSongs, ...onlineSongs], remoteSongs, cloud.session?.user.id);
+  const byId = new Map([...demoSongs, ...publicSongs, ...onlineSongs, ...personalLibrary.offlineSongs].map((song) => [song.id, song]));
+  const localCatalog = [...byId.values()].filter((song) => !remoteSongs.some((remote) => remote.id === song.id));
+  songs = combineCatalog(localCatalog, remoteSongs, cloud.session?.user.id);
 }
 
 function showStatus(target, text, isError = false) {
@@ -117,6 +131,16 @@ function renderSong() {
   elements.save.disabled = Boolean(draft && !isDirty());
   elements.saveCopy.hidden = true;
   elements.saveStatus.textContent = "";
+  const isFavorite = personalLibrary.favorites.includes(selectedSong.id);
+  elements.favorite.textContent = isFavorite ? "♥ Favorited" : "♡ Favorite";
+  elements.favorite.setAttribute("aria-pressed", String(isFavorite));
+  const isOffline = personalLibrary.offlineSongs.some((item) => item.id === selectedSong.id);
+  elements.offline.textContent = isOffline ? "Available offline ✓" : "Save offline";
+  elements.offline.setAttribute("aria-pressed", String(isOffline));
+  elements.favorite.disabled = Boolean(draft);
+  elements.offline.disabled = Boolean(draft);
+  elements.addToCollection.disabled = Boolean(draft);
+  renderCollectionOptions();
   renderEditor();
   renderResults();
 }
@@ -155,7 +179,12 @@ function renderEditor() {
 }
 
 function renderResults() {
-  const matches = searchSongs(songs, elements.search.value, elements.language.value);
+  let matches = searchSongs(songs, elements.search.value, elements.language.value);
+  const filter = elements.libraryFilter.value;
+  if (filter === "favorites") matches = matches.filter((song) => personalLibrary.favorites.includes(song.id));
+  if (filter === "recent") matches = personalLibrary.recent.map((id) => matches.find((song) => song.id === id)).filter(Boolean);
+  const collection = elements.collectionFilter.value;
+  if (collection) matches = matches.filter((song) => (personalLibrary.collections[collection] || []).includes(song.id));
   elements.results.replaceChildren();
   elements.empty.hidden = matches.length > 0;
   elements.count.textContent = `${matches.length} ${matches.length === 1 ? "song" : "songs"}${matches.length > 40 ? " (showing first 40)" : ""}`;
@@ -175,6 +204,11 @@ function renderResults() {
     const sections = document.createElement("span");
     sections.textContent = `${song.sections.length} parts`;
     detail.append(language, sections);
+    if (song.sourceName) {
+      const source = document.createElement("span");
+      source.textContent = song.sourceName;
+      detail.append(source);
+    }
     button.append(title, detail);
     button.addEventListener("click", () => selectSong(song));
     elements.results.append(button);
@@ -186,18 +220,48 @@ function renderWebSearch() {
   elements.webSearch.hidden = !urls;
   if (urls) {
     elements.googleSearch.href = urls.google;
+    elements.bingSearch.href = urls.bing;
     elements.holyChordsSearch.href = urls.holyChords;
+    elements.hymnarySearch.href = urls.hymnary;
   } else {
     elements.googleSearch.removeAttribute("href");
+    elements.bingSearch.removeAttribute("href");
     elements.holyChordsSearch.removeAttribute("href");
+    elements.hymnarySearch.removeAttribute("href");
   }
 }
 
-function selectSong(song) {
+function renderCollectionOptions() {
+  const selected = elements.collectionFilter.value;
+  elements.collectionFilter.replaceChildren(new Option("Collections…", ""));
+  for (const name of Object.keys(personalLibrary.collections).sort((a, b) => a.localeCompare(b))) {
+    elements.collectionFilter.add(new Option(name, name));
+  }
+  elements.collectionFilter.value = Object.hasOwn(personalLibrary.collections, selected) ? selected : "";
+}
+
+function refreshPersonalLibrary() {
+  personalLibrary = savePersonalLibrary(personalLibrary);
+  renderCollectionOptions();
+  renderResults();
+  if (selectedSong) {
+    const favorite = personalLibrary.favorites.includes(selectedSong.id);
+    elements.favorite.textContent = favorite ? "♥ Favorited" : "♡ Favorite";
+    elements.favorite.setAttribute("aria-pressed", String(favorite));
+    const isOffline = personalLibrary.offlineSongs.some((item) => item.id === selectedSong.id);
+    elements.offline.textContent = isOffline ? "Available offline ✓" : "Save offline";
+    elements.offline.setAttribute("aria-pressed", String(isOffline));
+  }
+}
+
+function selectSong(song, { keepSearch = false } = {}) {
   if (isDirty() && !window.confirm("Discard your unsaved edits and open another song?")) return;
-  if (searchController) showStatus(elements.onlineStatus, "Online search canceled.");
-  cancelOnlineSearch();
+  if (!keepSearch) {
+    if (searchController) showStatus(elements.onlineStatus, "Online search canceled.");
+    cancelOnlineSearch();
+  }
   selectedSong = song;
+  personalLibrary = savePersonalLibrary(recordRecent(personalLibrary, song.id));
   draft = null;
   showStatus(elements.saveStatus, "");
   renderSong();
@@ -251,6 +315,7 @@ async function authenticate(createAccount) {
   button.disabled = true;
   showStatus(elements.accountStatus, createAccount ? "Creating your account…" : "Signing in…");
   try {
+    cloud.rememberSession = elements.remember.checked;
     const result = await cloud.signIn(email, password, createAccount);
     updateAccount();
     elements.password.value = "";
@@ -321,6 +386,7 @@ async function deleteCurrent() {
   showStatus(elements.saveStatus, "Deleting your saved song…");
   try {
     await cloud.deleteSong(song);
+    personalLibrary = savePersonalLibrary(removeOfflineSong(personalLibrary, song.id));
     remoteSongs = remoteSongs.filter(({ id }) => id !== song.id);
     rebuildCatalog();
     if (selectedSong.id === song.id) {
@@ -355,18 +421,17 @@ elements.searchForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   renderWebSearch();
   cancelOnlineSearch();
-  const matches = searchSongs(songs, elements.search.value, elements.language.value);
-  renderResults();
-  if (matches.length) {
-    selectSong(matches[0]);
-    return;
-  }
   const query = elements.search.value.trim();
   if (!query) return;
+  const localMatches = searchSongs(songs, query, elements.language.value);
+  renderResults();
+  if (localMatches.length) selectSong(localMatches[0]);
   const generation = searchGeneration;
   const selectedAtStart = selectedSong;
   searchController = new AbortController();
-  showStatus(elements.onlineStatus, "Searching the public-domain hymn library…");
+  showStatus(elements.onlineStatus, localMatches.length
+    ? "Searching additional online catalogs…"
+    : "Searching your public hymn library and online catalogs…");
   let libraryError;
   try {
     try {
@@ -376,18 +441,11 @@ elements.searchForm.addEventListener("submit", async (event) => {
     }
     if (generation !== searchGeneration) return;
     rebuildCatalog();
-    const libraryMatches = searchSongs(songs, query, elements.language.value);
-    if (libraryMatches.length) {
-      searchController = null;
-      renderResults();
-      showStatus(elements.onlineStatus, `Found ${libraryMatches.length} ${libraryMatches.length === 1 ? "song" : "songs"}.`);
-      if (selectedSong === selectedAtStart && !busy) selectSong(libraryMatches[0]);
-      return;
-    }
-    showStatus(elements.onlineStatus, libraryError
-      ? `Hymn library unavailable: ${libraryError.message} Searching WorshipCommons…`
-      : "Searching WorshipCommons online; your query is sent to that service…");
-    const result = await searchOnline(query, elements.language.value, { signal: searchController.signal });
+    const afterLibrary = searchSongs(songs, query, elements.language.value);
+    renderResults();
+    if (!localMatches.length && afterLibrary.length && selectedSong === selectedAtStart && !busy) selectSong(afterLibrary[0], { keepSearch: true });
+    showStatus(elements.onlineStatus, "Searching WorshipCommons for additional public-domain songs…");
+    const result = await searchAuthorizedSources(query, elements.language.value, { signal: searchController.signal });
     if (generation !== searchGeneration) return;
     searchController = null;
     onlineSongs = result.songs;
@@ -395,19 +453,70 @@ elements.searchForm.addEventListener("submit", async (event) => {
     const found = searchSongs(songs, query, elements.language.value);
     renderResults();
     const message = found.length
-      ? `Found ${found.length} ${found.length === 1 ? "song" : "songs"}${result.limited ? " (first 10 online candidates checked)" : ""}.`
-      : "No eligible public-domain songs found. Try another title or first line.";
-    showStatus(elements.onlineStatus, libraryError ? `${message} The hymn library was unavailable: ${libraryError.message}` : message, Boolean(libraryError));
-    if (found.length && selectedSong === selectedAtStart && !busy) selectSong(found[0]);
+      ? `Found ${found.length} matching songs in your library and available online catalog${result.limited ? " (first 10 candidates checked)" : ""}. Use the external search links for broader discovery.`
+      : "No eligible public-domain lyrics were returned. Try the external search links for broader discovery.";
+    showStatus(elements.onlineStatus, libraryError ? `${message} The bundled library was unavailable: ${libraryError.message}` : message, Boolean(libraryError));
+    if (!localMatches.length && !afterLibrary.length && found.length && selectedSong === selectedAtStart && !busy) selectSong(found[0], { keepSearch: true });
   } catch (error) {
     if (generation !== searchGeneration) return;
-    showStatus(elements.onlineStatus, `${libraryError ? `Hymn library unavailable: ${libraryError.message} ` : ""}Online search failed: ${error.message}`, true);
+    showStatus(elements.onlineStatus, `${libraryError ? `Bundled library unavailable: ${libraryError.message}. ` : ""}Online search failed: ${error.message}`, true);
   } finally {
     if (generation === searchGeneration) searchController = null;
   }
 });
 elements.search.addEventListener("input", () => { resetOnlineSearch(); renderResults(); renderWebSearch(); });
 elements.language.addEventListener("change", () => { resetOnlineSearch(); renderResults(); });
+elements.libraryFilter.addEventListener("change", renderResults);
+elements.collectionFilter.addEventListener("change", renderResults);
+elements.favorite.addEventListener("click", () => {
+  if (!selectedSong || draft) return;
+  const wasFavorite = personalLibrary.favorites.includes(selectedSong.id);
+  personalLibrary = toggleFavorite(personalLibrary, selectedSong.id);
+  if (!wasFavorite && (/public domain|original demo|оригинальный пример/i.test(selectedSong.license || "") || selectedSong.owner_id)) {
+    try { personalLibrary = cacheSongOffline(personalLibrary, selectedSong); } catch { /* Keep the favorite even if this song cannot be cached. */ }
+  }
+  refreshPersonalLibrary();
+});
+elements.offline.addEventListener("click", () => {
+  if (!selectedSong || draft) return;
+  try {
+    const existing = personalLibrary.offlineSongs.some((item) => item.id === selectedSong.id);
+    personalLibrary = existing
+      ? removeOfflineSong(personalLibrary, selectedSong.id)
+      : cacheSongOffline(personalLibrary, selectedSong);
+    personalLibrary = savePersonalLibrary(personalLibrary);
+    rebuildCatalog();
+    renderSong();
+    showStatus(elements.saveStatus, existing ? "Removed from this device's offline library." : "Saved on this device for offline reading.");
+  } catch (error) {
+    showStatus(elements.saveStatus, error.message, true);
+  }
+});
+elements.newCollection.addEventListener("click", () => {
+  const name = window.prompt("Name your collection:");
+  if (!name?.trim()) return;
+  try {
+    personalLibrary.collections[name.trim().slice(0, 60)] ||= [];
+    refreshPersonalLibrary();
+    elements.collectionFilter.value = name.trim().slice(0, 60);
+    renderResults();
+  } catch (error) {
+    showStatus(elements.saveStatus, error.message, true);
+  }
+});
+elements.addToCollection.addEventListener("click", () => {
+  if (!selectedSong || draft) return;
+  const names = Object.keys(personalLibrary.collections);
+  const name = window.prompt(names.length ? `Add to which collection?\n${names.join(", ")}\n\nEnter a name (new or existing):` : "Name a new collection:");
+  if (!name?.trim()) return;
+  try {
+    personalLibrary = addToCollection(personalLibrary, name, selectedSong.id);
+    refreshPersonalLibrary();
+    showStatus(elements.saveStatus, `Added to ${name.trim()}.`);
+  } catch (error) {
+    showStatus(elements.saveStatus, error.message, true);
+  }
+});
 elements.edit.addEventListener("click", () => {
   draft = cloneSong(selectedSong);
   renderSong();
@@ -487,11 +596,22 @@ document.querySelector("#display-mode").addEventListener("click", (event) => {
 
 async function initialize() {
   updateAccount();
+  rebuildCatalog();
   renderSong();
+  renderResults();
   renderWebSearch();
+  elements.catalogStatus.textContent = "Loading your hymn library…";
+  try {
+    publicSongs = await loadPublicCatalog();
+    rebuildCatalog();
+    renderResults();
+    elements.catalogStatus.textContent = `${publicSongs.length.toLocaleString()} public-domain hymns ready`;
+  } catch (error) {
+    elements.catalogStatus.textContent = `Bundled hymn library unavailable: ${error.message}`;
+  }
   if (!cloud.configured) return;
 
-  elements.catalogStatus.textContent = "Connecting to your catalog…";
+  elements.catalogStatus.textContent = publicSongs.length ? "Connecting to your personal library…" : "Connecting to your catalog…";
   try {
     const callbackSession = await cloud.completeAuthRedirect();
     if (callbackSession) {
@@ -500,7 +620,7 @@ async function initialize() {
       showStatus(elements.accountStatus, "Email confirmed. You’re signed in.");
     }
     await loadCloudSongs();
-    if (elements.catalogStatus.textContent === "Connecting to your catalog…") elements.catalogStatus.textContent = "";
+    if (publicSongs.length) elements.catalogStatus.textContent = `${publicSongs.length.toLocaleString()} public-domain hymns ready`;
   } catch (error) {
     elements.account.open = true;
     showStatus(elements.accountStatus, error.message, true);

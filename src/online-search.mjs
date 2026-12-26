@@ -11,7 +11,11 @@ export function webSearchUrls(query) {
   google.searchParams.set("q", `${text} ${/\p{Script=Cyrillic}/u.test(text) ? "текст песни" : "lyrics"}`);
   const holyChords = new URL("https://www.google.com/search");
   holyChords.searchParams.set("q", `site:holychords.pro ${text}`);
-  return { google: google.href, holyChords: holyChords.href };
+  const hymnary = new URL("https://hymnary.org/search");
+  hymnary.searchParams.set("qu", text);
+  const bing = new URL("https://www.bing.com/search");
+  bing.searchParams.set("q", `${text} ${/\p{Script=Cyrillic}/u.test(text) ? "текст песни" : "Christian song lyrics"}`);
+  return { google: google.href, bing: bing.href, holyChords: holyChords.href, hymnary: hymnary.href };
 }
 
 function documentedOldPublication(rights) {

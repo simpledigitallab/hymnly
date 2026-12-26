@@ -4,11 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f7f8f5">
-    <meta name="description" content="A calm, ad-free place to find and share authorized worship song lyrics.">
+    <meta name="description" content="A calm, ad-free place to find and read authorized worship song lyrics.">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Hymnly">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./icons/hymnly.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
     <link rel="stylesheet" href="./styles.css">
     <title>Hymnly — words for worship</title>
   </head>
@@ -32,6 +33,7 @@
             <input id="email" name="email" type="email" autocomplete="email" required>
             <label for="password">Password</label>
             <input id="password" name="password" type="password" autocomplete="current-password" minlength="6" required>
+            <label class="remember-device"><input id="remember-device" type="checkbox"> Remember me on this device</label>
             <div class="auth-actions">
               <button class="button button-primary button-small" type="submit" id="sign-in">Sign in</button>
               <button class="button button-quiet button-small" type="button" id="sign-up">Create account</button>
@@ -59,7 +61,7 @@
       <section class="search-panel" aria-labelledby="page-title">
         <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> A quieter way to sing together</p>
         <h1 id="page-title">Words for worship.<br><span>Nothing in the way.</span></h1>
-        <p class="intro">Find a song by title or a line you remember. Clear lyrics, ready for everyone to see.</p>
+        <p class="intro">Search your library and online catalogs by title or a line you remember. Readable lyrics, without distractions.</p>
         <form id="search-form" class="search-form" role="search">
           <label class="sr-only" for="song-search">Search song titles and lyrics</label>
           <span class="search-icon" aria-hidden="true"></span>
@@ -79,11 +81,14 @@
         </div>
         <p id="online-status" class="status-text" role="status" aria-live="polite"></p>
         <div id="web-search" class="web-search" hidden>
+          <p class="web-search-heading">Broader online discovery</p>
           <div class="web-search-actions" role="group" aria-label="Search other websites">
-            <a id="google-search" class="button button-quiet button-small" target="_blank" rel="noopener noreferrer">Search Google ↗</a>
-            <a id="holychords-search" class="button button-quiet button-small" target="_blank" rel="noopener noreferrer">HolyChords on Google ↗</a>
+            <a id="google-search" class="button button-quiet button-small" target="_blank" rel="noopener noreferrer">Google ↗</a>
+            <a id="bing-search" class="button button-quiet button-small" target="_blank" rel="noopener noreferrer">Bing ↗</a>
+            <a id="holychords-search" class="button button-quiet button-small" target="_blank" rel="noopener noreferrer">HolyChords ↗</a>
+            <a id="hymnary-search" class="button button-quiet button-small" target="_blank" rel="noopener noreferrer">Hymnary ↗</a>
           </div>
-          <p>Opens Google in a new tab; external sites may contain ads. Lyrics stay on those sites. <a href="https://holychords.pro/search" target="_blank" rel="noopener noreferrer">Open HolyChords directly</a> (re-enter your search).</p>
+          <p>WorshipCommons is searched inside Hymnly. These links search external catalogs; their lyrics are not copied into Hymnly unless an authorized access method is available.</p>
         </div>
       </section>
 
@@ -93,9 +98,20 @@
             <h2 id="results-title">Songs</h2>
             <span class="heading-rule" aria-hidden="true"></span>
           </div>
+          <div class="library-tools">
+            <label class="sr-only" for="library-filter">Filter songs</label>
+            <select id="library-filter" aria-label="Filter songs">
+              <option value="all">All songs</option>
+              <option value="favorites">Favorites</option>
+              <option value="recent">Recently opened</option>
+            </select>
+            <button id="new-collection" class="button button-quiet button-small" type="button">New collection</button>
+            <label class="sr-only" for="collection-filter">Choose collection</label>
+            <select id="collection-filter" aria-label="Choose collection"><option value="">Collections…</option></select>
+          </div>
           <div id="song-results" class="song-results"></div>
           <p id="empty-results" class="empty-state" hidden>No songs found. Try another title or phrase.</p>
-          <p class="catalog-note">Search includes a public-domain hymn library; if it has no match, your query is sent to WorshipCommons. Some editions contain selected verses; check the source for others. Public-domain assessments are for the US and may differ elsewhere. Most Russian translations are not yet available.</p>
+          <p class="catalog-note">Search includes the bundled public-domain hymn library and WorshipCommons. Broader web links help discover songs on HolyChords, Hymnary, Google, and Bing. External lyrics are displayed here only when authorized. Public-domain assessments are for the US and may differ elsewhere.</p>
         </aside>
 
         <article id="song-view" class="song-card" aria-live="polite" aria-labelledby="song-title">
@@ -123,6 +139,9 @@
             <div id="lyrics" class="lyrics"></div>
             <div id="editor" class="editor" hidden></div>
             <div class="song-actions">
+              <button id="favorite-song" class="button button-quiet" type="button" aria-pressed="false">♡ Favorite</button>
+              <button id="offline-song" class="button button-quiet" type="button">Save offline</button>
+              <button id="add-to-collection" class="button button-quiet" type="button">Add to collection</button>
               <button id="edit-song" class="button button-secondary" type="button">Edit lyrics</button>
               <button id="save-song" class="button button-primary" type="button">Save to my library</button>
               <button id="delete-song" class="button button-quiet" type="button" hidden>Delete saved song</button>

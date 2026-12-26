@@ -31,6 +31,9 @@ test("service worker caches only the app shell and ignores private requests", as
   await pending;
   assert.ok(cachedRequests.some((request) => request.url === "https://example.test/hymnly/src/app.mjs"));
   assert.ok(cachedRequests.some((request) => request.url === "https://example.test/hymnly/data/public-hymns.json"));
+  assert.ok(cachedRequests.some((request) => request.url === "https://example.test/hymnly/icons/apple-touch-icon.png"));
+  assert.ok(cachedRequests.some((request) => request.url === "https://example.test/hymnly/src/personal-library.mjs"));
+  assert.ok(cachedRequests.some((request) => request.url === "https://example.test/hymnly/src/sources/index.mjs"));
   assert.ok(cachedRequests.every((request) => request.url.startsWith(self.registration.scope)));
 
   listeners.activate({ waitUntil: (promise) => { pending = promise; } });

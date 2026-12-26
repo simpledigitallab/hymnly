@@ -270,3 +270,20 @@ test("cannot delete examples, published songs, or another user's song", async ()
   await assert.rejects(cloud.deleteSong({ ...demoSongs[0], owner_id: "user-1" }), /own saved private songs/);
   await assert.rejects(cloud.deleteSong({ ...demoSongs[0], owner_id: "user-2", is_published: false }), /own saved private songs/);
 });
+
+test("remember-device option stores the session in persistent storage instead of session storage", async () => {
+  const sessionStorage = new MemoryStorage();
+  const persistentStorage = new MemoryStorage();
+  const cloud = new HymnlyCloud({
+    url: "https://example.supabase.co",
+    key: "public-test-key",
+    storage: sessionStorage,
+    persistentStorage,
+    fetcher: async () => response({ access_token: "remembered-token", refresh_token: "refresh", user: { id: "user-1" } }),
+  });
+  cloud.rememberSession = true;
+  await cloud.signIn("singer@example.test", "local-test-password");
+  assert.equal(sessionStorage.getItem("hymnly-auth-session"), null);
+  assert.equal(JSON.parse(persistentStorage.getItem("hymnly-auth-session")).access_token, "remembered-token");
+  assert.equal(cloud.session.access_token, "remembered-token");
+});

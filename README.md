@@ -1,4 +1,4 @@
-# Hymnly
+# Hymnly 2.1.0
 
 Hymnly is an ad-free, mobile-first song-lyrics reader for congregational singing. It searches English and Russian songs, displays labeled lyric sections, and lets a signed-in user privately save and edit songs.
 
@@ -8,11 +8,22 @@ Hymnly does **not** scrape arbitrary websites: publicly viewable lyrics are not 
 
 The English texts are drawn from [Hymn Desk](https://github.com/dexiadigi-cloud/hymn-desk), which reviews hymns against [Hymnary.org](https://hymnary.org), plus [Johnson's translation](https://hymnary.org/hymn/CYBER/5172). Some source editions contain selected verses rather than every verse; use the displayed source link to investigate other versions. Hymnly imports only Hymn Desk records with source-reported US public-domain text and translation rights, a text year through 1930, and a Hymnary source link. The pinned Hymn Desk revision is `97ddd000b0a4113605e47c1798e668512f406ebb`. To refresh the data, retrieve that revision or a reviewed successor of Hymn Desk's `data/hymns.json`, then run `node scripts/import-public-hymns.mjs <hymns.json> scripts/verified-hymns.json > data/public-hymns.json`. Inspect exclusions, verify the sources and rights, and run tests before release.
 
-If neither the private library nor bundled hymns match, Hymnly sends the query and language to the public WorshipCommons API, checks its public-domain metadata, and shows eligible songs. That search covers titles and first lines, not Google or the whole web; it checks up to ten matching candidates. Sources' public-domain determinations are best-effort and can contain errors; rights vary by country. Russian entries and translations need a separate early-publication claim for the translation because some entries date the original rather than the translation; this restriction may exclude most Russian results. Verify rights before use, particularly outside the US.
+When you submit a search, Hymnly searches the local and private libraries, loads the bundled public-domain catalog, and also queries the public WorshipCommons API for eligible songs. WorshipCommons results are checked against the source metadata and conservative public-domain rules; up to ten matching candidates are checked. The app can also create targeted Google, Bing, HolyChords, and Hymnary discovery links for broader searching. These external links do not retrieve their result pages or lyrics inside Hymnly. Sources' public-domain determinations are best-effort and can contain errors; rights vary by country. Russian entries and translations need a separate early-publication claim for the translation because some entries date the original rather than the translation; this restriction may exclude most Russian results. Verify rights before use, particularly outside the US.
 
-For broader discovery, enter a title or phrase and choose **Search Google** or **HolyChords on Google**. Both open Google in a new tab, with the latter limiting the search to pages indexed from `holychords.pro`. **Open HolyChords directly** opens its own search page, where the query must be entered again. Hymnly does not fetch or display the external search results or their lyrics. External sites may contain advertising, and search terms are sent to Google only when you follow a Google link. Search terms are also sent to WorshipCommons when its fallback search is needed. Google indexing and availability of individual songs are outside Hymnly's control.
+For broader discovery, enter a title or phrase and choose **Google**, **Bing**, **HolyChords**, or **Hymnary**. HolyChords and Hymnary links are targeted searches. Hymnly does not fetch or display those external search results or their lyrics. There is no verified HolyChords API or permission for in-app lyrics display in this release; do not treat the external discovery link as a direct integration. External sites may contain advertising, and search terms are sent to Google only when you follow a Google link. Search terms are also sent to WorshipCommons when its fallback search is needed. Google indexing and availability of individual songs are outside Hymnly's control.
 
 The two demo songs are original text. Add only public-domain material, lyrics you wrote, or material your church is licensed/otherwise authorized to use. Private user saves are not made public. This app has no advertisements, ad network, or analytics. Fallback searches are sent to WorshipCommons and are subject to that service's privacy practices.
+
+
+## Personal tools
+
+- **Favorites**, **Recently opened**, and named **Collections** are stored locally in this browser using local storage. They are not currently synchronized between devices.
+- Saved private songs continue to synchronize through Supabase when signed in.
+- Sign-in remains session-only by default. The optional **Remember me on this device** checkbox stores the Supabase session in this browser's local storage so the user stays signed in after closing the browser. Use it only on a trusted personal device; browser scripts running on the same origin can access browser storage.
+- The bundled public-domain catalog loads at application startup, making the full catalog available for local search and allowing favorites/recent filters to work after a reload.
+- **Save offline** explicitly stores eligible public-domain or user-owned songs in this browser. Songs with unverified/copyrighted status are not cached. Offline copies are local to the device and are not automatically synchronized.
+- Broader external discovery includes Google, Bing, HolyChords, and Hymnary. Only WorshipCommons currently has an in-app lyrics retrieval adapter. Other sources remain discovery-only until a documented API or permission for external display is established.
+- The application now includes an Apple Touch Icon for iPhone Home Screen installation.
 
 ## Run locally
 
@@ -44,11 +55,11 @@ Published catalog rows must be added by a trusted project owner using a secure a
 2. Under **Build and deployment → Source**, select **GitHub Actions**.
 3. The next successful `main` workflow run publishes the site at `https://simpledigitallab.github.io/hymnly/`.
 
-To install on iPhone, open the site in Safari, use **Share → Add to Home Screen**. A service worker caches only the app shell and static assets, including the public hymn library, never private Supabase responses or WorshipCommons results. Fallback online search, search of cloud songs, sign-in, and saving require internet; bundled hymns are available offline after the shell has been cached. The app checks for updates on launch and when it returns online or to the foreground. An update reloads an already-controlled page once; if edits or a save are in progress, it instead offers a reload after saving. An iPhone Home Screen app needs internet to check for updates and may need to be reopened if it was offline. The first service-worker installation does not reload the page.
+To install on iPhone, open the site in Safari, use **Share → Add to Home Screen**. A service worker caches only the app shell and static assets, including the public hymn library, Apple Touch Icon, and application modules, never private Supabase responses or WorshipCommons results. Fallback online search, search of cloud songs, sign-in, and saving require internet; bundled hymns are available offline after the shell has been cached. The app checks for updates on launch and when it returns online or to the foreground. An update reloads an already-controlled page once; if edits or a save are in progress, it instead offers a reload after saving. An iPhone Home Screen app needs internet to check for updates and may need to be reopened if it was offline. The first service-worker installation does not reload the page.
 
 ## Saving model and privacy
 
-- Search reads the signed-in user's private library and the bundled public-domain library first. If neither matches, submitting the search checks WorshipCommons. Only fallback search terms are sent to WorshipCommons; account credentials are not. Source links and rights information are shown for public hymns, but the current private-song table does not retain source metadata after saving.
+- Search reads the signed-in user's private library and the bundled public-domain library, and submitting the search also checks WorshipCommons. Only fallback search terms are sent to WorshipCommons; account credentials are not. Source links and rights information are shown for public hymns, but the current private-song table does not retain source metadata after saving.
 - Login, changing the search/language, opening account settings, and opening a song never upload a backup.
 - Edits remain in memory until explicitly saved; reload/closing can discard them.
 - **Sync latest** fetches cloud rows and asks before replacing an active unsaved edit.

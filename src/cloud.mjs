@@ -9,10 +9,12 @@ function emailRedirectQuery() {
 }
 
 export class HymnlyCloud {
-  constructor({ url, key, storage = globalThis.sessionStorage, fetcher = (...args) => globalThis.fetch(...args) } = {}) {
+  constructor({ url, key, storage = globalThis.sessionStorage, persistentStorage = globalThis.localStorage, fetcher = (...args) => globalThis.fetch(...args) } = {}) {
     this.url = (url || "").replace(/\/+$/, "");
     this.key = key || "";
     this.storage = storage;
+    this.persistentStorage = persistentStorage;
+    this.rememberSession = false;
     this.fetcher = fetcher;
     this.sessionKey = "hymnly-auth-session";
     this.refreshPromise = null;
@@ -24,13 +26,13 @@ export class HymnlyCloud {
 
   get session() {
     if (!this.configured) return null;
-    try {
-      const session = JSON.parse(this.storage.getItem(this.sessionKey) || "null");
-      if (!session?.access_token || !session?.user?.id) return null;
-      return session;
-    } catch {
-      return null;
+    for (const store of [this.persistentStorage, this.storage]) {
+      try {
+        const session = JSON.parse(store?.getItem(this.sessionKey) || "null");
+        if (session?.access_token && session?.user?.id) return session;
+      } catch { /* Try the other storage location. */ }
     }
+    return null;
   }
 
   async signIn(email, password, create = false) {
@@ -44,7 +46,7 @@ export class HymnlyCloud {
       body: { email, password },
     });
     if (result.access_token && result.user?.id) {
-      this.storage.setItem(this.sessionKey, JSON.stringify(result));
+      this.#writeSession(result, this.rememberSession);
     }
     return result;
   }
@@ -82,18 +84,17 @@ export class HymnlyCloud {
       expires_at: Number(params.get("expires_at")) || Math.floor(Date.now() / 1000) + expiresIn,
       user,
     };
-    this.storage.setItem(this.sessionKey, JSON.stringify(session));
+    this.#writeSession(session, this.rememberSession);
     return session;
   }
 
   async signOut() {
     const session = this.session;
-    if (session) {
-      try {
-        await this.#request("/auth/v1/logout", { method: "POST" });
-      } finally {
-        this.storage.removeItem(this.sessionKey);
-      }
+    try {
+      if (session) await this.#request("/auth/v1/logout", { method: "POST" });
+    } finally {
+      this.storage?.removeItem(this.sessionKey);
+      this.persistentStorage?.removeItem(this.sessionKey);
     }
   }
 
@@ -225,8 +226,16 @@ export class HymnlyCloud {
     if (this.session?.refresh_token !== session.refresh_token) {
       throw new Error("Your session changed while refreshing. Please try again.");
     }
-    this.storage.setItem(this.sessionKey, JSON.stringify(refreshed));
+    const persistent = Boolean(this.persistentStorage?.getItem(this.sessionKey));
+    this.#writeSession(refreshed, persistent);
     return refreshed.access_token;
+  }
+
+  #writeSession(session, persistent = false) {
+    const target = persistent ? this.persistentStorage : this.storage;
+    const other = persistent ? this.storage : this.persistentStorage;
+    target?.setItem(this.sessionKey, JSON.stringify(session));
+    other?.removeItem(this.sessionKey);
   }
 
   #assertConfigured() {
