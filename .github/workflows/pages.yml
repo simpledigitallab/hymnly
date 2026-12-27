@@ -32,6 +32,8 @@ jobs:
           cp index.html styles.css config.js manifest.webmanifest sw.js site/
           cp -R src icons data site/
           sed -i "s/__RELEASE_VERSION__/${GITHUB_SHA}/g" site/sw.js
+          sed -i "s|<span id=\"app-version\">Development</span>|<span id=\"app-version\">${GITHUB_SHA:0:12}</span>|" site/index.html
+          grep -Fq "<span id=\"app-version\">${GITHUB_SHA:0:12}</span>" site/index.html
       - name: Upload site files
         uses: actions/upload-pages-artifact@v3
         with:
@@ -58,7 +60,9 @@ jobs:
               assert.equal(catalog.status, 200);
               assert.equal(page.status, 200);
               assert.ok((await worker.text()).includes(process.env.GITHUB_SHA), "Stale service worker");
-              assert.ok((await page.text()).includes('id="holychords-search"'), "Missing web discovery");
+              const html = await page.text();
+              assert.ok(html.includes('id="holychords-search"'), "Missing web discovery");
+              assert.ok(html.includes(`<span id="app-version">${process.env.GITHUB_SHA.slice(0, 12)}</span>`), "Stale page build");
               const data = await catalog.json();
               assert.ok(Array.isArray(data.songs) && data.songs.length >= 2000);
               assert.ok(data.songs.some((song) => song.id === "verified-o-mighty-god-1925" &&

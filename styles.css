@@ -287,8 +287,8 @@ h1 span { color: #638272; }
 .editor textarea { min-height: 95px; resize: vertical; font-family: var(--serif); }
 .editor input { font-family: var(--serif); font-size: 18px; }
 
-.footer { display: flex; justify-content: space-between; gap: 12px; margin: 21px 2px 32px; color: #8a968e; font-size: 10px; }
-.footer span:last-child { display: flex; align-items: center; gap: 7px; }
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 21px 2px 32px; color: #8a968e; font-size: 10px; }
+.footer > span { display: flex; align-items: center; gap: 7px; }
 .footer-dot { width: 6px; height: 6px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 

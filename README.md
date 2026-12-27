@@ -55,6 +55,8 @@ Published catalog rows must be added by a trusted project owner using a secure a
 2. Under **Build and deployment → Source**, select **GitHub Actions**.
 3. The next successful `main` workflow run publishes the site at `https://simpledigitallab.github.io/hymnly/`.
 
+The app footer shows **Build** followed by the first 12 characters of the commit deployed with that page. Compare it with the commit shown in the latest successful **Deploy Hymnly to GitHub Pages** run under **Actions**. If they differ, the page may still be cached or a newer deployment may not have completed. Save any edits, connect to the internet, and reopen or reload Hymnly to check for updates. A local, unbuilt copy displays **Development** instead.
+
 To install on iPhone, open the site in Safari, use **Share → Add to Home Screen**. A service worker caches only the app shell and static assets, including the public hymn library, Apple Touch Icon, and application modules, never private Supabase responses or WorshipCommons results. Fallback online search, search of cloud songs, sign-in, and saving require internet; bundled hymns are available offline after the shell has been cached. The app checks for updates on launch and when it returns online or to the foreground. An update reloads an already-controlled page once; if edits or a save are in progress, it instead offers a reload after saving. An iPhone Home Screen app needs internet to check for updates and may need to be reopened if it was offline. The first service-worker installation does not reload the page.
 
 ## Saving model and privacy
